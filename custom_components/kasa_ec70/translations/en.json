@@ -1,0 +1,55 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Kasa EC70",
+        "description": "Enter the camera's local IP address and your Kasa app sign-in. Clips are saved to the folder below: to save them on a NAS, first add it under Settings > System > Storage > Add network storage (usage: Media), then use its folder, e.g. /media/<name>/kasa_ec70.",
+        "data": {
+          "host": "IP address",
+          "email": "Kasa account email",
+          "password": "Kasa account password",
+          "folder": "Recording folder"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Kasa account sign-in",
+        "description": "The camera rejected the saved sign-in. Enter your Kasa account email and password again.",
+        "data": {"email": "Kasa account email", "password": "Kasa account password"}
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not open the camera's stream on port 19443. Check the IP address and that the camera is online.",
+      "invalid_auth": "The camera rejected the email or password. Use the account you sign in to the Kasa app with.",
+      "folder_not_writable": "Home Assistant cannot write to this folder. Use an absolute path, such as a folder under /media.",
+      "folder_in_use": "Another camera already records to this folder. Each camera needs its own folder, because old clips are deleted per folder."
+    },
+    "abort": {
+      "already_configured": "This camera is already set up.",
+      "reauth_successful": "Sign-in updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Recording settings",
+        "description": "Clips are recorded when motion is detected. When the folder holds more footage than the limit, the oldest clips are deleted.",
+        "data": {
+          "folder": "Recording folder",
+          "max_total_minutes": "Keep at most this much footage (loop)",
+          "max_age_hours": "Also delete clips older than (0 = off)",
+          "sensitivity": "Motion sensitivity: share of the picture that must change (lower = more sensitive)",
+          "pre_roll": "Include seconds before motion",
+          "post_roll": "Keep recording after motion stops for",
+          "max_clip": "Split clips longer than",
+          "motion_fps": "Motion checks per second",
+          "audio": "Record audio",
+          "keyframes_only": "Low-CPU mode (check motion only on keyframes, every 1-2 s)"
+        }
+      }
+    },
+    "error": {
+      "folder_not_writable": "Home Assistant cannot write to this folder.",
+      "folder_in_use": "Another camera already records to this folder."
+    }
+  }
+}

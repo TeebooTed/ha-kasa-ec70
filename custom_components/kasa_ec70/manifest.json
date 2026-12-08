@@ -1,0 +1,13 @@
+{
+  "domain": "kasa_ec70",
+  "name": "Kasa EC70 Recorder",
+  "codeowners": ["@TeebooTed"],
+  "config_flow": true,
+  "dependencies": ["http", "camera", "stream"],
+  "documentation": "https://github.com/TeebooTed/ha-kasa-ec70",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/TeebooTed/ha-kasa-ec70/issues",
+  "loggers": ["custom_components.kasa_ec70"],
+  "requirements": ["av==19.0.0", "numpy==2.3.2"],
+  "version": "0.2.0"
+}

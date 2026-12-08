@@ -1,0 +1,147 @@
+<p align="center"><img src="custom_components/kasa_ec70/brand/icon.png" alt="nDescc" width="96"></p>
+
+# Kasa EC70 Recorder for Home Assistant
+
+**nDescc is a project of TeebooTed.**
+
+[![Validate](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/validate.yml/badge.svg)](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/validate.yml)
+[![Tests](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/tests.yml/badge.svg)](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+A custom integration for the TP-Link Kasa EC70 (and likely other Kasa cameras with the same local stream, such as the KC100, KC200 and EC71). It gives you:
+
+- **Live view** in Home Assistant, with audio.
+- **Motion-activated recording** to any folder Home Assistant can write to, including a NAS.
+- **Loop storage**: keeps at most 60 minutes of footage (adjustable) and deletes the oldest clips to make room.
+- Clips include a few seconds **before** the motion started.
+
+Everything stays on your network. Nothing goes through TP-Link's cloud.
+
+## How it works
+
+Kasa cameras have no RTSP. They serve their own stream on port 19443, signed in with your Kasa account. This integration keeps one connection to it open and:
+
+1. checks the picture for motion a few times a second,
+2. holds the last few seconds of video in memory,
+3. when motion starts, writes that buffer plus everything until motion stops to an `.mp4`,
+4. trims the folder back to the footage limit after every clip.
+
+Video is copied as-is (no re-encoding), so quality is the camera's own and the CPU cost is mostly the motion check. Audio is converted to AAC so clips play in browsers and on phones.
+
+## Setup
+
+### 1. Connect your NAS (skip to save clips on the Home Assistant machine)
+
+*Settings > System > Storage > Add network storage*. Give it a name (e.g. `nas`), choose **Media** as the usage, and enter the share's server, path and credentials. It appears in Home Assistant as `/media/nas`.
+
+### 2. Install
+
+**Marketplace (Home Assistant 2026.11 and newer, which has HACS built in):** go to *Settings > Marketplace*, select **Add from link**, and enter `https://github.com/TeebooTed/ha-kasa-ec70`. Then open **Kasa EC70 Recorder** and select *Install*. Adding a custom repository this way requires connecting a GitHub account. See the [2026.11 release notes](https://www.home-assistant.io/blog/2026/11/04/release-202611/).
+
+**HACS (installed as a custom integration on older versions):** HACS > ⋮ > Custom repositories > add this repo as *Integration*, install **Kasa EC70 Recorder**, restart Home Assistant.
+
+**Manual:** copy `custom_components/kasa_ec70` into your `config/custom_components/` folder and restart.
+
+### 3. Add the camera
+
+*Settings > Devices & services > Add integration > Kasa EC70 Recorder*:
+
+- **IP address**: give the camera a fixed IP in your router first.
+- **Kasa account email / password**: the account you use in the Kasa app.
+- **Recording folder**: e.g. `/media/nas/kasa_ec70`. Each camera needs its own folder.
+
+Requires Home Assistant 2025.4 or newer.
+
+## What you get
+
+| Entity | |
+|---|---|
+| `camera.kasa_ec70_<ip>` | Live view; still image; shows *recording* while a clip is being written |
+| `binary_sensor.…_motion` | On while motion is detected (attribute `score`: % of the picture that changed) |
+| `binary_sensor.…_recording` | On while a clip is being written |
+| `binary_sensor.…_stream_connected` | Connection state, frame rate, resolution, last error |
+| `sensor.…_last_clip` | Time of the last clip; attributes: file path, media URL, thumbnail, duration |
+| `sensor.…_stored_footage` | Minutes of footage currently kept, number of clips, the limit |
+| `switch.…_motion_recording` | Turn motion recording off (e.g. while you're home). Live view keeps working |
+| `button.…_record_30_seconds` | Record a clip now |
+| `event.…_activity` | `motion_started` and `clip_saved` events, which also appear in the Logbook |
+
+Clips are saved as `<folder>/YYYY-MM-DD/HH-MM-SS.mp4`, with a `.jpg` thumbnail beside each one. If the folder is under `/media`, they show in **Media > My media**.
+
+Event bus events for automations: `kasa_ec70_motion` and `kasa_ec70_clip_saved` (with `path`, `media_content_id`, `thumbnail`, `duration`).
+
+### Example: phone notification when a clip is saved
+
+```yaml
+alias: Porch clip saved
+triggers:
+  - trigger: event
+    event_type: kasa_ec70_clip_saved
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Porch camera
+      message: "Motion clip ({{ trigger.event.data.duration | round(0) }} s)"
+      data:
+        image: /api/camera_proxy/camera.kasa_ec70_192_168_1_40
+```
+
+## Settings
+
+*Settings > Devices & services > Kasa EC70 Recorder > Configure*
+
+| Setting | Default | |
+|---|---|---|
+| Keep at most this much footage | 60 min | The loop limit. After each clip, the oldest clips are deleted until the total is under it |
+| Also delete clips older than | 0 (off) | Optional age limit on top of the loop |
+| Motion sensitivity | 2 % | How much of the picture must change. Raise it if you get clips from shadows or trees |
+| Include seconds before motion | 5 s | Pre-roll. Clips start at the keyframe before this point, so they can start 1–2 s earlier |
+| Keep recording after motion stops | 10 s | Motion within this window extends the same clip |
+| Split clips longer than | 5 min | Long activity becomes several clips, so the loop can trim in small steps |
+| Motion checks per second | 3 | |
+| Record audio | on | |
+| Low-CPU mode | off | Checks motion only on keyframes (every 1–2 s). Use it on a Raspberry Pi if CPU is high |
+
+## Things to know
+
+- **Recording folder: use a dedicated folder.** Give each camera its own empty folder, e.g. `/media/kasa_ec70`. When the loop limit is reached, the integration deletes the oldest clips to make room. Since 0.2.0 it only deletes its own clips, meaning files named like `YYYY-MM-DD/HH-MM-SS.mp4` (or `HH-MM-SS_n.mp4`) and their `.jpg` thumbnails, inside day folders; other files are left alone. Still, don't point it at a folder that holds other videos or photos you care about.
+- **CPU load.** The integration keeps the camera stream open all the time and checks the picture for motion a few times a second. On a Home Assistant Green (HA Core 2026.11.3) with one EC70, Home Assistant Core used about 4–5 % CPU with the integration running, up from under 1 % before it was installed. If CPU is a concern, turn on *Low-CPU mode* in the settings.
+- **Live view is authenticated.** The internal live feed (`/api/kasa_ec70/live/…`) requires Home Assistant authentication. Home Assistant's own stream reader gets a URL signed by Home Assistant, so the live view in the HA frontend keeps working.
+- **Motion detection is picture-based.** The camera's own motion alerts only go to TP-Link's cloud, so the integration compares frames itself. Anything that changes the picture can trigger it: people, pets, car headlights, shadows. Sudden whole-picture changes, like lights switching on or night-vision kicking in, are ignored.
+- **The loop limit counts finished clips.** While a clip is being written the folder can briefly hold up to one clip more than the limit.
+- **If the NAS is offline at startup**, the integration retries until the folder is writable again.
+- **Firmware updates could break it.** TP-Link doesn't officially support this local stream.
+
+### Debug logging
+
+```yaml
+logger:
+  logs:
+    custom_components.kasa_ec70: debug
+```
+
+## Supported devices and firmware
+
+| Model | Firmware | Tested by | Live view | Motion recording |
+|---|---|---|---|---|
+| Kasa EC70 | Not recorded | Maintainer, Home Assistant Green, HA Core 2026.11.3 | Yes | Yes (record button and picture-based motion) |
+
+Other Kasa cameras that use the same local stream (such as the KC100, KC200 and EC71) and other firmware versions haven't been tested. Reports are welcome.
+
+## AI assistance
+
+<!-- TODO: maintainer to reword -->
+Built with AI assistance and tested on real hardware by the maintainer.
+
+## Tests
+
+```
+pip install pytest-homeassistant-custom-component av numpy pillow PyTurboJPEG
+pytest
+```
+
+The tests run a fake EC70 that serves real H.264 and G.711 over HTTPS (both the plain and chunked body formats the Kasa models use). They cover sign-in, motion detection, pre-roll, clip contents, the live feed and that it requires authentication, the recording switch, the record button, re-authentication and the loop and age limits, and that clean-up never deletes files the integration didn't create.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

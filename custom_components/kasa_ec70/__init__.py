@@ -1,0 +1,68 @@
+"""TP-Link Kasa EC70: live view and motion-activated recording to network storage."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
+
+from .const import CONF_FOLDER, DOMAIN, MANUFACTURER, PLATFORMS
+from .device import EC70Device
+from .kasa_stream import make_ssl_context
+from .live import LiveFeedView
+
+type EC70ConfigEntry = ConfigEntry[EC70Device]
+
+
+def _prepare_folder(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    probe = folder / ".kasa_ec70_write_test"
+    probe.write_text("ok")
+    probe.unlink()
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool:
+    domain_data = hass.data.setdefault(DOMAIN, {"devices": {}})
+    if not domain_data.get("view"):
+        hass.http.register_view(LiveFeedView(hass))
+        domain_data["view"] = True
+
+    folder = Path(entry.options.get(CONF_FOLDER, entry.data[CONF_FOLDER]))
+    try:
+        await hass.async_add_executor_job(_prepare_folder, folder)
+    except OSError as err:
+        # Network storage may not be mounted yet right after boot.
+        raise ConfigEntryNotReady(f"Recording folder {folder} is not writable: {err}") from err
+
+    ssl_context = await hass.async_add_executor_job(make_ssl_context)
+    device = EC70Device(hass, entry, ssl_context, port=entry.data.get("port", 19443))
+
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.unique_id or entry.entry_id)},
+        manufacturer=MANUFACTURER,
+        model="Kasa EC70",
+        name=entry.title,
+    )
+
+    entry.runtime_data = device
+    domain_data["devices"][entry.entry_id] = device
+    device.start()
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: EC70ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool:
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if ok:
+        await entry.runtime_data.async_stop()
+        hass.data[DOMAIN]["devices"].pop(entry.entry_id, None)
+    return ok
