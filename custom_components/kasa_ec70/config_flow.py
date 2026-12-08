@@ -11,6 +11,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
 
 from .const import (
@@ -23,11 +24,16 @@ from .const import (
     CONF_MAX_CLIP,
     CONF_MAX_TOTAL_MIN,
     CONF_MOTION_FPS,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_ON,
+    CONF_NOTIFY_SERVICE,
     CONF_POST_ROLL,
     CONF_PRE_ROLL,
     CONF_SENSITIVITY,
     DEFAULTS,
     DOMAIN,
+    NOTIFY_CHOICES,
+    OPTION_SECTIONS,
 )
 from .kasa_stream import PORT, KasaAuthError, KasaStreamError, make_ssl_context, probe
 
@@ -112,6 +118,49 @@ class EC70ConfigFlow(ConfigFlow, domain=DOMAIN):
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the camera's address or the Kasa sign-in, keeping everything else."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            port = entry.data.get("port", PORT)
+            if host != entry.data[CONF_HOST] and any(
+                e.unique_id == host for e in self.hass.config_entries.async_entries(DOMAIN)
+            ):
+                return self.async_abort(reason="already_configured")
+            try:
+                mode = await _validate(self.hass, host, user_input[CONF_EMAIL],
+                                       user_input[CONF_PASSWORD], port)
+            except KasaAuthError:
+                errors["base"] = "invalid_auth"
+            except KasaStreamError:
+                errors["base"] = "cannot_connect"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    unique_id=host,
+                    title=f"Kasa EC70 {host}" if entry.title == f"Kasa EC70 {entry.data[CONF_HOST]}" else entry.title,
+                    data_updates={
+                        CONF_HOST: host,
+                        CONF_EMAIL: user_input[CONF_EMAIL].strip(),
+                        CONF_PASSWORD: user_input[CONF_PASSWORD],
+                        CONF_AUTH_MODE: mode,
+                    },
+                )
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema({
+                vol.Required(CONF_HOST, default=entry.data[CONF_HOST]): str,
+                vol.Required(CONF_EMAIL, default=entry.data.get(CONF_EMAIL, "")): str,
+                vol.Required(CONF_PASSWORD): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+            }),
+            errors=errors,
+        )
+
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
 
@@ -156,41 +205,75 @@ def _num(minimum: float, maximum: float, step: float, unit: str,
         min=minimum, max=maximum, step=step, unit_of_measurement=unit, mode=mode))
 
 
+def _field_selectors(notify_services: list[str]) -> dict[str, Any]:
+    return {
+        CONF_FOLDER: selector.TextSelector(),
+        CONF_MAX_TOTAL_MIN: _num(1, 10080, 1, "min"),
+        CONF_MAX_AGE_H: _num(0, 8760, 1, "h"),
+        CONF_SENSITIVITY: _num(0.2, 30, 0.1, "%", selector.NumberSelectorMode.SLIDER),
+        CONF_MOTION_FPS: _num(0.5, 10, 0.5, "checks/s"),
+        CONF_KEYFRAMES_ONLY: selector.BooleanSelector(),
+        CONF_PRE_ROLL: _num(0, 30, 1, "s"),
+        CONF_POST_ROLL: _num(2, 300, 1, "s"),
+        CONF_MAX_CLIP: _num(30, 1800, 10, "s"),
+        CONF_AUDIO: selector.BooleanSelector(),
+        CONF_NOTIFY_ENABLED: selector.BooleanSelector(),
+        CONF_NOTIFY_SERVICE: selector.SelectSelector(
+            selector.SelectSelectorConfig(options=notify_services, custom_value=True)),
+        CONF_NOTIFY_ON: selector.SelectSelector(selector.SelectSelectorConfig(
+            options=NOTIFY_CHOICES, multiple=True, translation_key="notify_on")),
+    }
+
+
+INT_OPTIONS = (CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP, CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H)
+
+
 class EC70OptionsFlow(OptionsFlow):
-    """Recording and motion settings."""
+    """All settings, grouped into sections."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
-        current_folder = self.config_entry.options.get(
-            CONF_FOLDER, self.config_entry.data[CONF_FOLDER])
+        current = {
+            **DEFAULTS,
+            CONF_FOLDER: self.config_entry.data[CONF_FOLDER],
+            **self.config_entry.options,
+        }
         if user_input is not None:
-            folder = user_input[CONF_FOLDER].strip()
-            if _folder_in_use(self.hass, folder, ignore=self.config_entry.entry_id):
-                errors[CONF_FOLDER] = "folder_in_use"
-            else:
-                try:
-                    await self.hass.async_add_executor_job(_check_folder, folder)
-                except (OSError, ValueError):
-                    errors[CONF_FOLDER] = "folder_not_writable"
+            flat: dict[str, Any] = {}
+            for values in user_input.values():
+                if isinstance(values, dict):
+                    flat.update(values)
+            folder = str(flat.get(CONF_FOLDER, current[CONF_FOLDER])).strip()
+            if folder != current[CONF_FOLDER]:
+                if _folder_in_use(self.hass, folder, ignore=self.config_entry.entry_id):
+                    errors["base"] = "folder_in_use"
+                else:
+                    try:
+                        await self.hass.async_add_executor_job(_check_folder, folder)
+                    except (OSError, ValueError):
+                        errors["base"] = "folder_not_writable"
             if not errors:
-                user_input[CONF_FOLDER] = folder
-                for key in (CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP,
-                            CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H):
-                    user_input[key] = int(user_input[key])
-                return self.async_create_entry(data=user_input)
+                flat[CONF_FOLDER] = folder
+                for key in INT_OPTIONS:
+                    if key in flat:
+                        flat[key] = int(flat[key])
+                flat[CONF_NOTIFY_SERVICE] = (flat.get(CONF_NOTIFY_SERVICE) or "").strip()
+                flat.setdefault(CONF_NOTIFY_ON, [])
+                return self.async_create_entry(data=flat)
+            current.update(flat)
 
-        o = {**DEFAULTS, **self.config_entry.options, CONF_FOLDER: current_folder}
-        schema = vol.Schema({
-            vol.Required(CONF_FOLDER, default=o[CONF_FOLDER]): str,
-            vol.Required(CONF_MAX_TOTAL_MIN, default=o[CONF_MAX_TOTAL_MIN]): _num(1, 10080, 1, "min"),
-            vol.Required(CONF_MAX_AGE_H, default=o[CONF_MAX_AGE_H]): _num(0, 8760, 1, "h"),
-            vol.Required(CONF_SENSITIVITY, default=o[CONF_SENSITIVITY]): _num(
-                0.2, 30, 0.1, "%", selector.NumberSelectorMode.SLIDER),
-            vol.Required(CONF_PRE_ROLL, default=o[CONF_PRE_ROLL]): _num(0, 30, 1, "s"),
-            vol.Required(CONF_POST_ROLL, default=o[CONF_POST_ROLL]): _num(2, 300, 1, "s"),
-            vol.Required(CONF_MAX_CLIP, default=o[CONF_MAX_CLIP]): _num(30, 1800, 10, "s"),
-            vol.Required(CONF_MOTION_FPS, default=o[CONF_MOTION_FPS]): _num(0.5, 10, 0.5, "fps"),
-            vol.Required(CONF_AUDIO, default=o[CONF_AUDIO]): bool,
-            vol.Required(CONF_KEYFRAMES_ONLY, default=o[CONF_KEYFRAMES_ONLY]): bool,
-        })
-        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+        notify_services = sorted(
+            f"notify.{name}" for name in self.hass.services.async_services_for_domain("notify")
+        )
+        selectors = _field_selectors(notify_services)
+        schema: dict[Any, Any] = {}
+        for name, keys in OPTION_SECTIONS.items():
+            fields: dict[Any, Any] = {}
+            for key in keys:
+                if key == CONF_NOTIFY_SERVICE:
+                    marker = vol.Optional(key, description={"suggested_value": current.get(key) or None})
+                else:
+                    marker = vol.Required(key, default=current[key])
+                fields[marker] = selectors[key]
+            schema[vol.Required(name)] = section(vol.Schema(fields), {"collapsed": False})
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors)

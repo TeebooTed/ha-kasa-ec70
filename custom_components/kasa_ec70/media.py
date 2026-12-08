@@ -269,6 +269,11 @@ class MediaWorker(threading.Thread):
             self._forced_until = time.monotonic() + seconds
             self._force_pending = True
 
+    def request_cleanup(self) -> None:
+        """Re-check the storage limits soon (after a settings change)."""
+        self._clean_now = True
+        self._q.put_nowait(Part("noop", 0.0, b""))  # type: ignore[arg-type]
+
     def add_live_client(self, send: Callable[[bytes | None], None]) -> int:
         with self._lock:
             self._live_next_id += 1
@@ -338,6 +343,25 @@ class MediaWorker(threading.Thread):
                 except Exception:  # noqa: BLE001
                     pass
             send(None)
+        with self._lock:
+            closing, self._to_close = self._to_close, []
+        for muxer in closing:
+            try:
+                muxer.close()
+            except Exception:  # noqa: BLE001
+                pass
+        # Release every PyAV object here, in the thread that used them.
+        # Leaving them to Python's garbage collector (which may run on any
+        # thread, at any time) can crash the process.
+        self._template = None
+        if self._template_src is not None:
+            try:
+                self._template_src.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._template_src = None
+        self._decoder = None
+        self._last_frame = None
         _LOGGER.debug("Media worker stopped")
 
     def stream_lost(self) -> None:
@@ -353,6 +377,9 @@ class MediaWorker(threading.Thread):
                     muxer.close()
                 except Exception:  # noqa: BLE001
                     pass
+        if part.kind == "noop":
+            self._maybe_cleanup()
+            return
         if part.kind == "lost":
             self._gop = None
             self._gops.clear()
@@ -526,6 +553,7 @@ class MediaWorker(threading.Thread):
             _LOGGER.debug("Saved %s (%.1f s)", info.path, info.duration)
             self.cb.clip_saved(info)
         self._clean_now = True
+        self._maybe_cleanup()
 
     # ---- live feed -----------------------------------------------------
 

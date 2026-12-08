@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -32,3 +34,10 @@ class EC70Entity(Entity):
     @callback
     def _update(self) -> None:
         self.async_write_ha_state()
+
+    def set_option(self, key: str, value: Any) -> None:
+        """Save one setting; it is applied at once, without a reload."""
+        entry = self.device.entry
+        self.hass.config_entries.async_update_entry(
+            entry, options={**entry.options, key: value}
+        )

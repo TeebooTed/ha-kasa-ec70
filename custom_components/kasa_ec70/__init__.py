@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
-from .const import CONF_FOLDER, DOMAIN, MANUFACTURER, PLATFORMS
+from .const import CONF_FOLDER, DEFAULTS, DOMAIN, LIVE_OPTIONS, MANUFACTURER, PLATFORMS
 from .device import EC70Device
 from .kasa_stream import make_ssl_context
 from .live import LiveFeedView
@@ -56,8 +56,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool
     return True
 
 
+def changed_options(old: dict, new: dict, base: dict) -> set[str]:
+    old, new = {**base, **old}, {**base, **new}
+    return {k for k in set(old) | set(new) if old.get(k) != new.get(k)}
+
+
 async def _async_options_updated(hass: HomeAssistant, entry: EC70ConfigEntry) -> None:
-    await hass.config_entries.async_reload(entry.entry_id)
+    device = entry.runtime_data
+    base = {**DEFAULTS, CONF_FOLDER: entry.data[CONF_FOLDER]}
+    changed = changed_options(device.options, dict(entry.options), base)
+    if changed and changed <= LIVE_OPTIONS:
+        device.apply_options(dict(entry.options))
+        return
+    if changed:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool:
