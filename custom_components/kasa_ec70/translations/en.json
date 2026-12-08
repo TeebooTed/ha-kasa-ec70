@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Kasa EC70",
-        "description": "Enter the camera's local IP address and your Kasa app sign-in. Clips are saved to the folder below: to save them on a NAS, first add it under Settings > System > Storage > Add network storage (usage: Media), then use its folder, e.g. /media/<name>/kasa_ec70.",
+        "description": "Enter the camera's local IP address and your Kasa app sign-in. Clips are saved to the folder below: to save them on a NAS, first add it under Settings > System > Storage > Add network storage (usage: Media), then use its folder, e.g. /media/<storage-name>/kasa_ec70.",
         "data": {
           "host": "IP address",
           "email": "Kasa account email",
