@@ -68,6 +68,7 @@ Requires Home Assistant 2025.4 or newer.
 | `switch.…_notifications` | Pause or resume the integration's phone notifications |
 | `number.…_motion_threshold` | How much of the picture must change to count as motion |
 | `number.…_footage_limit` | The loop limit, in minutes |
+| `image.…_motion_areas` | The latest picture with the *areas to ignore* shaded red, on a labelled 10 % grid |
 
 The last three are settings you can also change from a dashboard. They appear under *Configuration* on the device page and take effect immediately, without dropping the camera connection.
 
@@ -112,6 +113,7 @@ actions:
 | Setting | Default | |
 |---|---|---|
 | Motion threshold | 2 % | How much of the picture must change. Lower is more sensitive; raise it if shadows or trees trigger clips |
+| Areas to ignore | none | Rectangles where motion doesn't count. See *Areas to ignore* below |
 | Checks per second | 3 | |
 | Low-CPU mode | off | Compares only keyframes (every 1–2 s). Use it on a Raspberry Pi if CPU is high |
 
@@ -137,6 +139,34 @@ actions:
 - **Changed the camera's IP address or your Kasa password?** Use *⋮ > Reconfigure* on the integration's entry. Settings, clips and entities are kept.
 - **Something not working?** *⋮ > Download diagnostics* gives a file with the connection state, frame rate, settings and storage totals, with your email and password removed. Attach it to an issue.
 
+## Areas to ignore
+
+A busy street, a tree in the wind or a TV in view will keep triggering clips. Mark those parts of the picture and motion there is ignored.
+
+1. Open the camera's device page and look at the **Motion areas** image (under *Diagnostic*). It shows the latest picture with a grid every 10 %, numbered along the top and left edges.
+2. Read off the rectangle you want to ignore: its **left, top, right and bottom** edges, in percent of the picture.
+3. Enter it under *Settings > Motion detection > Areas to ignore*. Separate several rectangles with semicolons, or put each on its own line.
+4. Save, then reload the Motion areas image. The ignored areas are shaded red.
+
+Examples:
+
+| Enter | Ignores |
+|---|---|
+| `0,0,100,30` | The top 30 % of the picture (sky, a road in the distance) |
+| `70,0,100,100` | The right 30 % |
+| `0,0,100,30; 70,30,100,100` | Both |
+
+The motion threshold then applies to the part of the picture you didn't exclude, so 2 % means 2 % of the watched area. Changes take effect immediately, without dropping the camera connection.
+
+## Repairs
+
+Problems that need your attention appear under *Settings > System > Repairs*, with what to check. Each clears by itself once the problem is gone:
+
+- **Can't save clips**: the recording folder isn't writable, for example the NAS is offline or full. Motion is still detected, but nothing is saved.
+- **Camera stream down**: no video for 10 minutes, so nothing is being recorded.
+
+A rejected Kasa password shows up as a request to sign in again on the integration's entry.
+
 ## Things to know
 
 - **Recording folder: use a dedicated folder.** Give each camera its own empty folder, e.g. `/media/kasa_ec70`. When the loop limit is reached, the integration deletes the oldest clips to make room. Since 0.2.0 it only deletes its own clips, meaning files named like `YYYY-MM-DD/HH-MM-SS.mp4` (or `HH-MM-SS_n.mp4`) and their `.jpg` thumbnails, inside day folders; other files are left alone. Still, don't point it at a folder that holds other videos or photos you care about.
@@ -161,7 +191,7 @@ logger:
 |---|---|---|---|---|
 | Kasa EC70 | Not recorded | Maintainer, Home Assistant Green, HA Core 2026.11.3 | Yes | Yes (record button and picture-based motion) |
 
-Other Kasa cameras that use the same local stream (such as the KC100, KC200 and EC71) and other firmware versions haven't been tested. Reports are welcome.
+Version 0.4.0 features (areas to ignore, Repairs) were tested against a simulated camera only. Other Kasa cameras that use the same local stream (such as the KC100, KC200 and EC71) and other firmware versions haven't been tested. Reports are welcome.
 
 ## AI assistance
 
@@ -175,7 +205,7 @@ pip install pytest-homeassistant-custom-component av numpy pillow PyTurboJPEG
 pytest
 ```
 
-The tests run a fake EC70 that serves real H.264 and G.711 over HTTPS (both the plain and chunked body formats the Kasa models use). They cover sign-in, motion detection, pre-roll, clip contents, the live feed and that it requires authentication, the recording switch, the record button, re-authentication, the loop and age limits, that clean-up never deletes files the integration didn't create, the sectioned settings and reconfigure screens, settings applied without reconnecting, the dashboard controls, built-in notifications and diagnostics.
+The tests run a fake EC70 that serves real H.264 and G.711 over HTTPS (both the plain and chunked body formats the Kasa models use). They cover sign-in, motion detection, pre-roll, clip contents, the live feed and that it requires authentication, the recording switch, the record button, re-authentication, the loop and age limits, that clean-up never deletes files the integration didn't create, the sectioned settings and reconfigure screens, settings applied without reconnecting, the dashboard controls, built-in notifications, diagnostics, areas to ignore (parsing, motion suppressed inside them, the preview image) and the Repairs entries.
 
 ## License
 

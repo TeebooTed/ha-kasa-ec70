@@ -72,6 +72,8 @@ class Settings:
     audio: bool = True
     keyframes_only: bool = False  # lower CPU, coarser motion detection
     recording_enabled: bool = True
+    # Rectangles (left, top, right, bottom) in % of the picture where motion is ignored.
+    ignore_areas: tuple[tuple[float, float, float, float], ...] = ()
 
 
 @dataclass
@@ -91,6 +93,8 @@ class Callbacks:
     recording: Callable[[bool], None] = lambda on: None
     clip_saved: Callable[[ClipInfo], None] = lambda info: None
     storage: Callable[[float, int], None] = lambda seconds, count: None
+    # Writing to the recording folder failed (message), or works again (None).
+    folder_error: Callable[[str | None], None] = lambda message: None
 
 
 @dataclass
@@ -251,6 +255,8 @@ class MediaWorker(threading.Thread):
 
         self._live: dict[int, tuple[Callable, _Muxer | None]] = {}
         self._to_close: list[_Muxer] = []
+        self._mask: np.ndarray | None = None
+        self._mask_key: tuple | None = None
         self._force_pending = False
         self._live_next_id = 0
         self._last_cleanup = 0.0
@@ -294,6 +300,13 @@ class MediaWorker(threading.Thread):
         buf = io.BytesIO()
         frame.to_image().save(buf, format="JPEG", quality=80)
         return buf.getvalue()
+
+    def areas_preview_jpeg(self) -> bytes | None:
+        """Latest picture with ignored areas shaded and a 10 % grid. Blocking."""
+        frame = self._last_frame
+        if frame is None:
+            return None
+        return render_areas_preview(frame.to_image(), self.settings.ignore_areas)
 
     @property
     def fps(self) -> float:
@@ -496,7 +509,14 @@ class MediaWorker(threading.Thread):
         prev, self._prev = self._prev, small
         if prev is None or prev.shape != small.shape:
             return
-        changed = float((np.abs(small - prev) > PIXEL_THRESHOLD).mean() * 100)
+        watched = self._watched_mask(small.shape)
+        if watched is None:
+            changed = float((np.abs(small - prev) > PIXEL_THRESHOLD).mean() * 100)
+        elif not watched.any():
+            changed = 0.0  # the whole picture is ignored
+        else:
+            moved = (np.abs(small - prev) > PIXEL_THRESHOLD) & watched
+            changed = float(moved.sum() / watched.sum() * 100)
         self.score = round(changed, 2)
         hit = self.settings.sensitivity <= changed <= LIGHTING_CHANGE_PCT
         self._hits = self._hits + 1 if hit else 0
@@ -507,6 +527,17 @@ class MediaWorker(threading.Thread):
                 self.cb.motion(True, self.score)
             if self._clip is None and self.settings.recording_enabled:
                 self._start_clip(ts, from_buffer=True)
+
+    def _watched_mask(self, shape: tuple[int, int]) -> np.ndarray | None:
+        """True where motion counts; None when nothing is ignored."""
+        areas = self.settings.ignore_areas
+        if not areas:
+            return None
+        key = (shape, areas)
+        if self._mask_key != key:
+            self._mask = area_mask(shape, areas)
+            self._mask_key = key
+        return self._mask
 
     # ---- clips ---------------------------------------------------------
 
@@ -531,6 +562,7 @@ class MediaWorker(threading.Thread):
         except Exception as err:  # noqa: BLE001
             _LOGGER.error("Cannot write to %s: %s", self.settings.folder, err)
             self._clip = None
+            self.cb.folder_error(str(err))
             return
         if from_buffer:
             for gop in list(self._gops):
@@ -552,6 +584,7 @@ class MediaWorker(threading.Thread):
         if info is not None:
             _LOGGER.debug("Saved %s (%.1f s)", info.path, info.duration)
             self.cb.clip_saved(info)
+            self.cb.folder_error(None)
         self._clean_now = True
         self._maybe_cleanup()
 
@@ -622,6 +655,74 @@ class MediaWorker(threading.Thread):
             self.cb.storage(total, count)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Storage clean-up failed: %s", err)
+            self.cb.folder_error(str(err))
+
+
+def area_mask(shape: tuple[int, int], areas) -> np.ndarray:
+    """Boolean array: True where motion is watched, False inside ignored areas."""
+    height, width = shape
+    mask = np.ones(shape, dtype=bool)
+    for left, top, right, bottom in areas:
+        x1 = int(round(left / 100 * width))
+        x2 = int(round(right / 100 * width))
+        y1 = int(round(top / 100 * height))
+        y2 = int(round(bottom / 100 * height))
+        mask[y1:y2, x1:x2] = False
+    return mask
+
+
+def render_areas_preview(image, areas) -> bytes:
+    """Draw ignored areas (shaded red) and a labelled 10 % grid on a PIL image."""
+    from PIL import Image, ImageDraw  # noqa: PLC0415 - Pillow ships with Home Assistant
+
+    base = image.convert("RGB")
+    width, height = base.size
+    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    for left, top, right, bottom in areas:
+        box = (left / 100 * width, top / 100 * height, right / 100 * width, bottom / 100 * height)
+        draw.rectangle(box, fill=(220, 30, 30, 110), outline=(255, 60, 60, 255), width=3)
+    for pct in range(10, 100, 10):
+        x = pct / 100 * width
+        y = pct / 100 * height
+        line = (255, 255, 255, 150) if pct == 50 else (255, 255, 255, 80)
+        draw.line([(x, 0), (x, height)], fill=line, width=1)
+        draw.line([(0, y), (width, y)], fill=line, width=1)
+        draw.text((x + 3, 3), str(pct), fill=(255, 255, 0, 255))
+        draw.text((3, y + 3), str(pct), fill=(255, 255, 0, 255))
+    out = Image.alpha_composite(base.convert("RGBA"), overlay).convert("RGB")
+    buf = io.BytesIO()
+    out.save(buf, format="JPEG", quality=80)
+    return buf.getvalue()
+
+
+def parse_areas(text: str) -> tuple[tuple[float, float, float, float], ...]:
+    """Parse "left,top,right,bottom; ..." (percent of the picture).
+
+    Raises ValueError with a readable message.
+    """
+    areas = []
+    for chunk in (text or "").replace("\n", ";").split(";"):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        parts = [p.strip().rstrip("%") for p in chunk.split(",")]
+        if len(parts) != 4:
+            raise ValueError(f"'{chunk}' needs four numbers: left, top, right, bottom")
+        try:
+            left, top, right, bottom = (float(p) for p in parts)
+        except ValueError as err:
+            raise ValueError(f"'{chunk}' contains something that isn't a number") from err
+        if not all(0 <= v <= 100 for v in (left, top, right, bottom)):
+            raise ValueError(f"'{chunk}': values must be between 0 and 100")
+        if right <= left or bottom <= top:
+            raise ValueError(f"'{chunk}': right must be more than left, bottom more than top")
+        areas.append((left, top, right, bottom))
+    return tuple(areas)
+
+
+def format_areas(areas) -> str:
+    return "; ".join(",".join(f"{v:g}" for v in area) for area in areas)
 
 
 _duration_cache: dict[str, tuple[float, float]] = {}

@@ -12,6 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from .const import CONF_FOLDER, DEFAULTS, DOMAIN, LIVE_OPTIONS, MANUFACTURER, PLATFORMS
 from .device import EC70Device
 from .kasa_stream import make_ssl_context
+from .issues import ISSUE_FOLDER, clear_all, set_issue
 from .live import LiveFeedView
 
 type EC70ConfigEntry = ConfigEntry[EC70Device]
@@ -35,6 +36,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool
         await hass.async_add_executor_job(_prepare_folder, folder)
     except OSError as err:
         # Network storage may not be mounted yet right after boot.
+        set_issue(hass, entry, ISSUE_FOLDER, True, {"folder": str(folder), "error": str(err)})
         raise ConfigEntryNotReady(f"Recording folder {folder} is not writable: {err}") from err
 
     ssl_context = await hass.async_add_executor_job(make_ssl_context)
@@ -78,3 +80,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> boo
         await entry.runtime_data.async_stop()
         hass.data[DOMAIN]["devices"].pop(entry.entry_id, None)
     return ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> None:
+    """Clear this camera's Repairs entries when it is removed."""
+    clear_all(hass, entry)
