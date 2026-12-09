@@ -143,6 +143,8 @@ Home Assistant usually finds the camera by itself and shows **Kasa camera found*
 
 **Modes** (see [Modes](#modes)): *Follow these people*, night start and end, and for Home, Away and Night whether to notify and whether to record motion.
 
+**Event log** (collapsed until turned on; see [Event log](#event-log)): *Write an event log* (off), the *Log folder* (e.g. `/media/kasa_ec70_logs`) and *Keep logs for* (default 14 days).
+
 **Other places to change things**
 
 - **Camera got a new IP address?** Home Assistant notices on its own (from your network's DHCP) and follows it, once it has seen the camera's network address. **Changed your Kasa password,** or the address wasn't picked up? Use *⋮ > Reconfigure* on the integration's entry. Settings, clips and entities are kept.
@@ -213,6 +215,15 @@ Examples:
 
 The motion threshold then applies to the part of the picture you didn't exclude, so 2 % means 2 % of the watched area. Changes take effect immediately, without dropping the camera connection.
 
+### Event log
+
+Turn on *Event log* (under **Settings**, off by default) to write a row to a CSV file for every motion start and saved clip. It's meant for tuning and analysis: reviewing what the camera reported over days or weeks, or charting it in a spreadsheet.
+
+- **Where:** one file per day, `<folder>/kasa_ec70_events_YYYY-MM-DD.csv`. Use an absolute path such as `/media/kasa_ec70_logs`, separate from your clips.
+- **Columns:** `timestamp_local`, `timestamp_utc`, `camera`, `model`, `event_kind` (`motion_started` or `clip_saved`), `alarm_type`, `labels`, `events_1`, `motion_score_pct`, `clip_file`, `clip_duration_s`, `person`, `person_confidence`, `record_lag_s`, `raw`. The Tapo C460 integration writes the same columns, so logs from both cameras concatenate cleanly. Columns that don't apply to this camera stay empty.
+- **Retention:** the newest *Keep logs for* daily files are kept (default 14); older files are deleted automatically. Only files this integration wrote (`kasa_ec70_events_*.csv`) are ever deleted.
+- **Scope:** this logs only what the integration itself sees. It does not include anything you score by hand. Writing the log doesn't touch the camera.
+
 ### Repairs
 
 Problems that need your attention appear under *Settings > System > Repairs*, with what to check. Each clears by itself once the problem is gone:
@@ -242,6 +253,7 @@ ha-kasa-ec70/
 │   ├── manifest.json      # Domain, requirements and version
 │   ├── config_flow.py     # Setup, reconfigure and settings (options) flows
 │   ├── device.py          # Keeps the camera stream connected and bridges the media worker to Home Assistant
+│   ├── eventlog.py        # Optional CSV log of motion and saved clips
 │   ├── kasa_stream.py     # Reader for the camera's local HTTPS stream
 │   ├── kasa_info.py       # Kasa protocol (port 9999) system info, e.g. Wi-Fi signal
 │   ├── media.py           # Motion detection, pre-roll buffer, clip recording, live feed

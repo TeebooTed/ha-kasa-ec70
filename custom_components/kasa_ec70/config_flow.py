@@ -21,6 +21,9 @@ from .const import (
     CONF_AUDIO,
     CONF_AUTH_MODE,
     CONF_EMAIL,
+    CONF_EVENTLOG_ENABLED,
+    CONF_EVENTLOG_FOLDER,
+    CONF_EVENTLOG_KEEP_DAYS,
     CONF_FOLDER,
     CONF_IGNORE_AREAS,
     CONF_MAC,
@@ -329,11 +332,14 @@ def _field_selectors(notify_services: list[str]) -> dict[str, Any]:
         CONF_NIGHT_END: selector.TimeSelector(),
         **{mode_key(m, k): selector.BooleanSelector()
            for m in PROFILE_MODES for k in ("notify", "record")},
+        CONF_EVENTLOG_ENABLED: selector.BooleanSelector(),
+        CONF_EVENTLOG_FOLDER: selector.TextSelector(),
+        CONF_EVENTLOG_KEEP_DAYS: _num(1, 365, 1, "d"),
     }
 
 
 INT_OPTIONS = (CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP, CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H,
-               CONF_NOTIFY_COOLDOWN)
+               CONF_NOTIFY_COOLDOWN, CONF_EVENTLOG_KEEP_DAYS)
 # Kept from the current options: set by entities, not on the form.
 INTERNAL_OPTIONS = (CONF_MODE, CONF_NOTIFY_PAUSED_UNTIL)
 
@@ -369,6 +375,13 @@ class EC70OptionsFlow(OptionsFlow):
             except ValueError as err:
                 errors["base"] = "invalid_areas"
                 placeholders["area_error"] = str(err)
+            log_folder = str(flat.get(CONF_EVENTLOG_FOLDER) or "").strip()
+            flat[CONF_EVENTLOG_FOLDER] = log_folder
+            if flat.get(CONF_EVENTLOG_ENABLED):
+                try:
+                    await self.hass.async_add_executor_job(_check_folder, log_folder)
+                except (OSError, ValueError):
+                    errors["base"] = "log_folder_not_writable"
             if not errors:
                 flat[CONF_FOLDER] = folder
                 for key in INT_OPTIONS:
@@ -395,7 +408,7 @@ class EC70OptionsFlow(OptionsFlow):
                 else:
                     marker = vol.Required(key, default=current[key])
                 fields[marker] = selectors[key]
-            schema[vol.Required(name)] = section(vol.Schema(fields),
-                                                 {"collapsed": name == "modes"})
+            schema[vol.Required(name)] = section(
+                vol.Schema(fields), {"collapsed": name in ("modes", "logging")})
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors,
                                     description_placeholders=placeholders)

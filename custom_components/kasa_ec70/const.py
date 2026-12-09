@@ -34,6 +34,9 @@ CONF_MODE_PRESENCE = "mode_presence"
 CONF_NIGHT_START = "night_start"
 CONF_NIGHT_END = "night_end"
 CONF_MAC = "mac"
+CONF_EVENTLOG_ENABLED = "eventlog_enabled"
+CONF_EVENTLOG_FOLDER = "eventlog_folder"
+CONF_EVENTLOG_KEEP_DAYS = "eventlog_keep_days"
 
 MODE_OFF = "off"
 MODE_HOME = "home"
@@ -68,6 +71,9 @@ DEFAULTS = {
     CONF_NOTIFY_ENABLED: True,
     CONF_NOTIFY_SERVICE: "",
     CONF_NOTIFY_ON: [NOTIFY_CLIP],
+    CONF_EVENTLOG_ENABLED: False,
+    CONF_EVENTLOG_FOLDER: "/media/kasa_ec70_logs",
+    CONF_EVENTLOG_KEEP_DAYS: 14,
     CONF_NOTIFY_COOLDOWN: 60,
     CONF_NOTIFY_ACTIONS: True,
     CONF_NOTIFY_PAUSED_UNTIL: 0,
@@ -90,6 +96,7 @@ OPTION_SECTIONS = {
     "modes": [CONF_MODE_PRESENCE, CONF_NIGHT_START, CONF_NIGHT_END,
               "home_notify", "home_record", "away_notify", "away_record",
               "night_notify", "night_record"],
+    "logging": [CONF_EVENTLOG_ENABLED, CONF_EVENTLOG_FOLDER, CONF_EVENTLOG_KEEP_DAYS],
 }
 
 # Options applied on the fly. Changing any other option reloads the integration.
@@ -100,6 +107,7 @@ LIVE_OPTIONS = {
     CONF_NOTIFY_COOLDOWN, CONF_NOTIFY_ACTIONS, CONF_NOTIFY_PAUSED_UNTIL,
     CONF_MODE, CONF_MODE_PRESENCE, CONF_NIGHT_START, CONF_NIGHT_END,
     *(f"{m}_{k}" for m in ("home", "away", "night") for k in ("notify", "record")),
+    CONF_EVENTLOG_ENABLED, CONF_EVENTLOG_FOLDER, CONF_EVENTLOG_KEEP_DAYS,
 }
 
 RECORD_NOW_SECONDS = 30

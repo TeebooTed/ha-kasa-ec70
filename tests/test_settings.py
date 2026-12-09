@@ -24,6 +24,8 @@ def _sections(folder, **over):
         "clips": {"pre_roll": 5, CONF_POST_ROLL: 3, "max_clip": 300, "audio": True},
         "notifications": {"notify_enabled": True, "notify_on": ["clip_saved"]},
         "modes": {},
+        "logging": {"eventlog_enabled": False, "eventlog_folder": "/media/kasa_ec70_logs",
+                    "eventlog_keep_days": 14},
     }
     for key, value in over.items():
         for section in values.values():
@@ -38,7 +40,7 @@ async def test_options_sections_apply_live(hass: HomeAssistant, camera, folder):
     device = entry.runtime_data
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert [str(k) for k in result["data_schema"].schema] == [
-        "storage", "motion", "clips", "notifications", "modes"]
+        "storage", "motion", "clips", "notifications", "modes", "logging"]
     sections = _sections(folder, sensitivity=4.5, max_total_minutes=30)
     sections["notifications"][CONF_NOTIFY_SERVICE] = "notify.phone"
     result = await hass.config_entries.options.async_configure(result["flow_id"], sections)
