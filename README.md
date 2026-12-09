@@ -125,7 +125,7 @@ Change these under *Settings > Modes*. To switch automatically, choose people (o
 
 ## Settings
 
-*Settings > Devices & services > Kasa EC70 Recorder > ⚙ (Configure)*. Settings are grouped into sections, each with a short explanation under every field. Changes take effect immediately, without dropping the camera connection. Only changing the recording folder or low-CPU mode reconnects.
+*Settings > Devices & services > Kasa EC70 Recorder by nDescc > ⚙ (Configure)*. Settings are grouped into sections, each with a short explanation under every field. Changes take effect immediately, without dropping the camera connection. Only changing the recording folder or low-CPU mode reconnects.
 
 **Storage**
 

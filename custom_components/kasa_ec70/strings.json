@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Kasa EC70",
+        "title": "Kasa EC70 Recorder by nDescc",
         "description": "Enter the camera's local IP address and your Kasa app sign-in. Clips are saved to the folder below: to save them on a NAS, first add it under Settings > System > Storage > Add network storage (usage: Media), then use its folder, e.g. /media/[storage-name]/kasa_ec70.",
         "data": {
           "host": "IP address",
