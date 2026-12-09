@@ -1,8 +1,8 @@
-<p align="center"><img src="custom_components/kasa_ec70/brand/icon.png" alt="nDescc" width="96"></p>
+<p align="center"><img src="custom_components/kasa_ec70/brand/icon.png" alt="nDessk" width="96"></p>
 
 # Kasa EC70 Recorder for Home Assistant
 
-**nDescc is a project of TeebooTed.**
+**nDessk is a project of TeebooTed.**
 
 [![Validate](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/validate.yml/badge.svg)](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/validate.yml)
 [![Tests](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/tests.yml/badge.svg)](https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/tests.yml)
@@ -125,7 +125,7 @@ Change these under *Settings > Modes*. To switch automatically, choose people (o
 
 ## Settings
 
-*Settings > Devices & services > Kasa EC70 Recorder by nDescc > ⚙ (Configure)*. Settings are grouped into sections, each with a short explanation under every field. Changes take effect immediately, without dropping the camera connection. Only changing the recording folder or low-CPU mode reconnects.
+*Settings > Devices & services > Kasa EC70 Recorder by nDessk > ⚙ (Configure)*. Settings are grouped into sections, each with a short explanation under every field. Changes take effect immediately, without dropping the camera connection. Only changing the recording folder or low-CPU mode reconnects.
 
 **Storage**
 
