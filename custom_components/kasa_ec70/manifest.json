@@ -1,14 +1,131 @@
 {
   "domain": "kasa_ec70",
-  "name": "Kasa EC70 Recorder",
+  "name": "Kasa EC70 Recorder by nDessk",
   "codeowners": [
     "@TeebooTed"
   ],
   "config_flow": true,
   "dependencies": [
-    "http",
     "camera",
+    "http",
+    "media_source",
     "stream"
+  ],
+  "dhcp": [
+    {
+      "registered_devices": true
+    },
+    {
+      "macaddress": "003192*"
+    },
+    {
+      "macaddress": "005F67*"
+    },
+    {
+      "macaddress": "1027F5*"
+    },
+    {
+      "macaddress": "14EBB6*"
+    },
+    {
+      "macaddress": "1C3BF3*"
+    },
+    {
+      "macaddress": "1C61B4*"
+    },
+    {
+      "macaddress": "30DE4B*"
+    },
+    {
+      "macaddress": "3460F9*"
+    },
+    {
+      "macaddress": "3C52A1*"
+    },
+    {
+      "macaddress": "403F8C*"
+    },
+    {
+      "macaddress": "482254*"
+    },
+    {
+      "macaddress": "5091E3*"
+    },
+    {
+      "macaddress": "50C7BF*"
+    },
+    {
+      "macaddress": "54AF97*"
+    },
+    {
+      "macaddress": "5C628B*"
+    },
+    {
+      "macaddress": "5CE931*"
+    },
+    {
+      "macaddress": "60A4B7*"
+    },
+    {
+      "macaddress": "68FF7B*"
+    },
+    {
+      "macaddress": "6C5AB0*"
+    },
+    {
+      "macaddress": "704F57*"
+    },
+    {
+      "macaddress": "74DA88*"
+    },
+    {
+      "macaddress": "788CB5*"
+    },
+    {
+      "macaddress": "909A4A*"
+    },
+    {
+      "macaddress": "98DAC4*"
+    },
+    {
+      "macaddress": "9C5322*"
+    },
+    {
+      "macaddress": "A842A1*"
+    },
+    {
+      "macaddress": "AC15A2*"
+    },
+    {
+      "macaddress": "B09575*"
+    },
+    {
+      "macaddress": "B0A7B9*"
+    },
+    {
+      "macaddress": "B4B024*"
+    },
+    {
+      "macaddress": "C006C3*"
+    },
+    {
+      "macaddress": "C0C9E3*"
+    },
+    {
+      "macaddress": "CC32E5*"
+    },
+    {
+      "macaddress": "D80D17*"
+    },
+    {
+      "macaddress": "D84732*"
+    },
+    {
+      "macaddress": "E848B8*"
+    },
+    {
+      "macaddress": "F0A731*"
+    }
   ],
   "documentation": "https://github.com/TeebooTed/ha-kasa-ec70",
   "iot_class": "local_push",
@@ -20,5 +137,5 @@
     "av>=19.0.0",
     "numpy>=2.3.2"
   ],
-  "version": "0.4.0"
+  "version": "0.5.1"
 }

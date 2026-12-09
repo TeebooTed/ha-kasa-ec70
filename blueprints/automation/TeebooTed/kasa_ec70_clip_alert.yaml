@@ -1,0 +1,77 @@
+blueprint:
+  name: Kasa EC70 - clip alert
+  description: >-
+    Sends a phone notification with the clip's thumbnail each time the Kasa
+    EC70 saves a motion clip, optionally only while nobody is home. Use this
+    instead of the integration's built-in notifications if you want your own
+    wording or conditions.
+  domain: automation
+  source_url: https://github.com/TeebooTed/ha-kasa-ec70/blob/main/blueprints/automation/TeebooTed/kasa_ec70_clip_alert.yaml
+  input:
+    camera_entity:
+      name: Camera
+      selector:
+        entity:
+          filter:
+            - integration: kasa_ec70
+              domain: camera
+    notify_device:
+      name: Phone
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    only_when_away:
+      name: Only when nobody is home
+      description: Leave empty to always notify.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: [person, device_tracker]
+    min_duration:
+      name: Ignore clips shorter than
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: s
+
+mode: queued
+max: 10
+
+triggers:
+  - trigger: event
+    event_type: kasa_ec70_clip_saved
+
+variables:
+  camera: !input camera_entity
+  people: !input only_when_away
+  min_duration: !input min_duration
+  thumb: >-
+    {{ (trigger.event.data.thumbnail_media_content_id or '')
+       | replace('media-source://media_source/', '/media/') }}
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.duration | float(0) >= min_duration }}"
+  - condition: template
+    value_template: >-
+      {{ people | count == 0 or
+         people | select('is_state', 'home') | list | count == 0 }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "{{ state_attr(camera, 'friendly_name') }}"
+    message: "Motion clip ({{ trigger.event.data.duration | round(0) }} s)"
+    data:
+      image: "{{ thumb if thumb else '/api/camera_proxy/' ~ camera }}"
+      tag: "{{ camera }}_clip"
+      actions:
+        - action: URI
+          title: View live
+          uri: "entityId:{{ camera }}"

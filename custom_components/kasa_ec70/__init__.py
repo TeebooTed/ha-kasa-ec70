@@ -3,13 +3,26 @@
 from __future__ import annotations
 
 from pathlib import Path
+import time
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 
-from .const import CONF_FOLDER, DEFAULTS, DOMAIN, LIVE_OPTIONS, MANUFACTURER, PLATFORMS
+from .const import (
+    ACTION_PREFIX,
+    CONF_FOLDER,
+    CONF_NOTIFY_PAUSED_UNTIL,
+    DEFAULTS,
+    DOMAIN,
+    LIVE_OPTIONS,
+    MANUFACTURER,
+    PAUSE_SECONDS,
+    PLATFORMS,
+    RECORD_NOW_SECONDS,
+)
+from .modes import ModeManager
 from .device import EC70Device
 from .kasa_stream import make_ssl_context
 from .issues import ISSUE_FOLDER, clear_all, set_issue
@@ -50,12 +63,40 @@ async def async_setup_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool
         name=entry.title,
     )
 
+    await device.async_probe_sysinfo()
+    device.modes = ModeManager(hass, device)
+    device.modes.start()
+    _ensure_action_listener(hass)
+
     entry.runtime_data = device
     domain_data["devices"][entry.entry_id] = device
     device.start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+def _ensure_action_listener(hass: HomeAssistant) -> None:
+    """Handle the buttons on our phone notifications (one listener for all cameras)."""
+    data = hass.data[DOMAIN]
+    if data.get("action_listener"):
+        return
+
+    async def handle(event: Event) -> None:
+        action = str(event.data.get("action") or "")
+        if not action.startswith(ACTION_PREFIX + "_"):
+            return
+        verb, _, entry_id = action[len(ACTION_PREFIX) + 1:].partition("_")
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN or not hasattr(entry, "runtime_data"):
+            return
+        if verb == "PAUSE":
+            hass.config_entries.async_update_entry(entry, options={
+                **entry.options, CONF_NOTIFY_PAUSED_UNTIL: time.time() + PAUSE_SECONDS})
+        elif verb == "RECORD":
+            entry.runtime_data.record_now(RECORD_NOW_SECONDS)
+
+    data["action_listener"] = hass.bus.async_listen("mobile_app_notification_action", handle)
 
 
 def changed_options(old: dict, new: dict, base: dict) -> set[str]:
@@ -76,6 +117,8 @@ async def _async_options_updated(hass: HomeAssistant, entry: EC70ConfigEntry) ->
 
 async def async_unload_entry(hass: HomeAssistant, entry: EC70ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if ok and entry.runtime_data.modes is not None:
+        entry.runtime_data.modes.stop()
     if ok:
         await entry.runtime_data.async_stop()
         hass.data[DOMAIN]["devices"].pop(entry.entry_id, None)

@@ -26,6 +26,30 @@ CONF_NOTIFY_ENABLED = "notify_enabled"
 CONF_NOTIFY_SERVICE = "notify_service"
 CONF_NOTIFY_ON = "notify_on"
 
+CONF_NOTIFY_COOLDOWN = "notify_cooldown"
+CONF_NOTIFY_ACTIONS = "notify_actions"
+CONF_NOTIFY_PAUSED_UNTIL = "notify_paused_until"  # set by "Pause alerts"; not on the form
+CONF_MODE = "mode"  # current mode; set by the Mode entity, not on the form
+CONF_MODE_PRESENCE = "mode_presence"
+CONF_NIGHT_START = "night_start"
+CONF_NIGHT_END = "night_end"
+CONF_MAC = "mac"
+
+MODE_OFF = "off"
+MODE_HOME = "home"
+MODE_AWAY = "away"
+MODE_NIGHT = "night"
+MODES = [MODE_OFF, MODE_HOME, MODE_AWAY, MODE_NIGHT]
+PROFILE_MODES = [MODE_HOME, MODE_AWAY, MODE_NIGHT]
+PAUSE_SECONDS = 3600
+ACTION_PREFIX = "KASA_EC70"
+
+
+def mode_key(mode: str, setting: str) -> str:
+    """Option key for one mode's setting, e.g. away_record."""
+    return f"{mode}_{setting}"
+
+
 NOTIFY_MOTION = "motion_started"
 NOTIFY_CLIP = "clip_saved"
 NOTIFY_CHOICES = [NOTIFY_MOTION, NOTIFY_CLIP]
@@ -44,6 +68,16 @@ DEFAULTS = {
     CONF_NOTIFY_ENABLED: True,
     CONF_NOTIFY_SERVICE: "",
     CONF_NOTIFY_ON: [NOTIFY_CLIP],
+    CONF_NOTIFY_COOLDOWN: 60,
+    CONF_NOTIFY_ACTIONS: True,
+    CONF_NOTIFY_PAUSED_UNTIL: 0,
+    CONF_MODE: MODE_OFF,
+    CONF_MODE_PRESENCE: [],
+    CONF_NIGHT_START: "22:00:00",
+    CONF_NIGHT_END: "06:00:00",
+    "home_notify": False, "home_record": False,
+    "away_notify": True, "away_record": True,
+    "night_notify": True, "night_record": True,
 }
 
 # Settings screen layout: section -> option keys, in display order.
@@ -51,7 +85,11 @@ OPTION_SECTIONS = {
     "storage": [CONF_FOLDER, CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H],
     "motion": [CONF_SENSITIVITY, CONF_IGNORE_AREAS, CONF_MOTION_FPS, CONF_KEYFRAMES_ONLY],
     "clips": [CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP, CONF_AUDIO],
-    "notifications": [CONF_NOTIFY_ENABLED, CONF_NOTIFY_SERVICE, CONF_NOTIFY_ON],
+    "notifications": [CONF_NOTIFY_ENABLED, CONF_NOTIFY_SERVICE, CONF_NOTIFY_ON,
+                      CONF_NOTIFY_COOLDOWN, CONF_NOTIFY_ACTIONS],
+    "modes": [CONF_MODE_PRESENCE, CONF_NIGHT_START, CONF_NIGHT_END,
+              "home_notify", "home_record", "away_notify", "away_record",
+              "night_notify", "night_record"],
 }
 
 # Options applied on the fly. Changing any other option reloads the integration.
@@ -59,6 +97,9 @@ LIVE_OPTIONS = {
     CONF_SENSITIVITY, CONF_MOTION_FPS, CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP,
     CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H, CONF_AUDIO, CONF_IGNORE_AREAS,
     CONF_NOTIFY_ENABLED, CONF_NOTIFY_SERVICE, CONF_NOTIFY_ON,
+    CONF_NOTIFY_COOLDOWN, CONF_NOTIFY_ACTIONS, CONF_NOTIFY_PAUSED_UNTIL,
+    CONF_MODE, CONF_MODE_PRESENCE, CONF_NIGHT_START, CONF_NIGHT_END,
+    *(f"{m}_{k}" for m in ("home", "away", "night") for k in ("notify", "record")),
 }
 
 RECORD_NOW_SECONDS = 30
@@ -74,4 +115,4 @@ STATUS_RECONNECTING = "reconnecting"
 STATUS_AUTH_FAILED = "auth_failed"
 STATUSES = [STATUS_CONNECTING, STATUS_STREAMING, STATUS_RECONNECTING, STATUS_AUTH_FAILED]
 
-PLATFORMS = ["camera", "binary_sensor", "sensor", "switch", "button", "event", "number", "image"]
+PLATFORMS = ["camera", "binary_sensor", "sensor", "switch", "button", "event", "number", "image", "select"]

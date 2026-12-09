@@ -1,0 +1,36 @@
+blueprint:
+  name: Cameras - keep modes in sync
+  description: >-
+    When the mode (Home / Away / Night / Off) of one camera changes, sets the
+    same mode on other cameras. Works across the Tapo C460 and Kasa EC70
+    integrations. Set up presence following on the leading camera only.
+  domain: automation
+  source_url: https://github.com/TeebooTed/ha-kasa-ec70/blob/main/blueprints/automation/TeebooTed/camera_modes_sync.yaml
+  input:
+    leader:
+      name: Leading camera's Mode
+      selector:
+        entity:
+          filter:
+            - domain: select
+    followers:
+      name: Other cameras' Mode
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain: select
+
+mode: queued
+
+triggers:
+  - trigger: state
+    entity_id: !input leader
+    not_to: [unavailable, unknown]
+
+actions:
+  - action: select.select_option
+    target:
+      entity_id: !input followers
+    data:
+      option: "{{ trigger.to_state.state }}"
