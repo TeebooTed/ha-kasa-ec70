@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/banner.png" alt="Kasa EC70 Recorder banner" width="100%"></p>
+
 <h1 align="center">Kasa EC70 Recorder for Home Assistant</h1>
 
 <p align="center"><strong>Live view and motion-activated loop recording for the TP-Link Kasa EC70, saved to any folder Home Assistant can write to, with no cloud.</strong></p>
