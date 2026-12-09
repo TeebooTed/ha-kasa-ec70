@@ -4,7 +4,7 @@
 
 <p align="center"><strong>Live view and motion-activated loop recording for the TP-Link Kasa EC70, saved to any folder Home Assistant can write to, with no cloud.</strong></p>
 
-<p align="center">nDescc is a project of TeebooTed.</p>
+<p align="center">A project of nDessk</p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/TeebooTed/ha-kasa-ec70"></a>
