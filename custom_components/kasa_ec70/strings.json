@@ -36,6 +36,18 @@
         "data_description": {
           "host": "The camera's current address on your network."
         }
+      },
+      "discovery_confirm": {
+        "title": "Kasa camera found",
+        "description": "A Kasa camera was found at {host}. Enter your Kasa account sign-in and where to save clips.",
+        "data": {
+          "email": "Kasa account email",
+          "password": "Kasa account password",
+          "folder": "Recording folder"
+        },
+        "data_description": {
+          "folder": "Each camera needs its own folder. For a NAS, add it under Settings > System > Storage first and use a folder inside it."
+        }
       }
     },
     "error": {
@@ -47,8 +59,10 @@
     "abort": {
       "already_configured": "This camera is already set up.",
       "reauth_successful": "Sign-in updated.",
-      "reconfigure_successful": "Camera details updated."
-    }
+      "reconfigure_successful": "Camera details updated.",
+      "not_kasa_camera": "This TP-Link device isn't a Kasa camera."
+    },
+    "flow_title": "Kasa camera ({host})"
   },
   "options": {
     "step": {
@@ -107,12 +121,36 @@
             "data": {
               "notify_enabled": "Send notifications",
               "notify_service": "Notify with",
-              "notify_on": "Notify when"
+              "notify_on": "Notify when",
+              "notify_cooldown": "Wait between notifications",
+              "notify_actions": "Add buttons to notifications"
             },
             "data_description": {
               "notify_enabled": "Also available as a switch on the device page.",
               "notify_service": "Usually your phone's notify.mobile_app_... action. Leave empty to send none.",
-              "notify_on": "Motion starts: fastest alert. Clip saved: arrives after the clip ends, with its thumbnail."
+              "notify_on": "Motion starts: fastest alert. Clip saved: arrives after the clip ends, with its thumbnail.",
+              "notify_cooldown": "After a notification, further ones of the same kind within this time are skipped (clips are still saved). 0 sends every one.",
+              "notify_actions": "View live, Record 30 s and Pause alerts for 1 hour, right on the notification. Works with the Home Assistant phone app."
+            }
+          },
+          "modes": {
+            "name": "Modes (Home / Away / Night)",
+            "description": "The Mode control on the device page switches between these. Each mode sets, once, whether you get notifications and whether motion is recorded. You can still change those by hand afterwards. Choose people below to switch modes automatically.",
+            "data": {
+              "mode_presence": "Follow these people",
+              "night_start": "Night starts",
+              "night_end": "Night ends",
+              "home_notify": "Home: notifications",
+              "home_record": "Home: record motion",
+              "away_notify": "Away: notifications",
+              "away_record": "Away: record motion",
+              "night_notify": "Night: notifications",
+              "night_record": "Night: record motion"
+            },
+            "data_description": {
+              "mode_presence": "Optional. People, device trackers, zones or occupancy sensors. Away when none of them is home; otherwise Home, or Night between the times below. Leave empty to switch modes yourself.",
+              "night_start": "Only used when following people.",
+              "night_end": "Only used when following people."
             }
           }
         }
@@ -140,6 +178,18 @@
     "stream_down": {
       "title": "{name}: camera stream down",
       "description": "The camera at {host} hasn't sent video for {minutes} minutes, so nothing is being recorded. Last error: {error}.\n\nCheck that the camera is powered and online in the Kasa app. If its IP address changed, give it a fixed address in your router and use Reconfigure on the integration's entry. This message clears by itself once the stream is back."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "state": {
+          "off": "Off (no mode)",
+          "home": "Home",
+          "away": "Away",
+          "night": "Night"
+        }
+      }
     }
   }
 }

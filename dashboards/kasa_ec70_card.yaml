@@ -1,0 +1,42 @@
+# Kasa EC70 dashboard card.
+# Edit a dashboard > Add card > Manual, paste this, then replace
+# "kasa_ec70_192_168_1_40" with your camera's name as it appears in its entity IDs.
+type: vertical-stack
+cards:
+  - type: picture-entity
+    entity: camera.kasa_ec70_192_168_1_40
+    camera_view: auto
+    show_state: false
+    tap_action:
+      action: more-info
+  - type: tile
+    entity: select.kasa_ec70_192_168_1_40_mode
+    features:
+      - type: select-options
+  - type: glance
+    show_name: true
+    entities:
+      - entity: binary_sensor.kasa_ec70_192_168_1_40_motion
+        name: Motion
+      - entity: binary_sensor.kasa_ec70_192_168_1_40_recording
+        name: Recording
+      - entity: switch.kasa_ec70_192_168_1_40_motion_recording
+        name: Record
+        tap_action:
+          action: toggle
+      - entity: switch.kasa_ec70_192_168_1_40_notifications
+        name: Alerts
+        tap_action:
+          action: toggle
+  - type: entities
+    title: Recording
+    entities:
+      - sensor.kasa_ec70_192_168_1_40_last_clip
+      - sensor.kasa_ec70_192_168_1_40_stored_footage
+      - number.kasa_ec70_192_168_1_40_footage_limit
+      - number.kasa_ec70_192_168_1_40_motion_threshold
+      - button.kasa_ec70_192_168_1_40_record_30_seconds
+  - type: logbook
+    target:
+      entity_id: event.kasa_ec70_192_168_1_40_activity
+    hours_to_show: 24

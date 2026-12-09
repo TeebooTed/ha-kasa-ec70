@@ -24,12 +24,17 @@ from .const import (
     CONF_EMAIL,
     CONF_FOLDER,
     CONF_IGNORE_AREAS,
+    CONF_MAC,
     CONF_KEYFRAMES_ONLY,
     CONF_MAX_AGE_H,
     CONF_MAX_CLIP,
     CONF_MAX_TOTAL_MIN,
     CONF_MOTION_FPS,
+    ACTION_PREFIX,
+    CONF_NOTIFY_ACTIONS,
+    CONF_NOTIFY_COOLDOWN,
     CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_PAUSED_UNTIL,
     CONF_NOTIFY_ON,
     CONF_NOTIFY_SERVICE,
     CONF_POST_ROLL,
@@ -48,6 +53,7 @@ from .const import (
     STATUS_STREAMING,
 )
 from .kasa_stream import PORT, KasaAuthError, KasaStream, KasaStreamError
+from .kasa_info import get_sysinfo, mac_of, rssi_of
 from .issues import ISSUE_FOLDER, ISSUE_STREAM_DOWN, set_issue
 from .media import Callbacks, ClipInfo, MediaWorker, Settings, parse_areas
 
@@ -56,6 +62,7 @@ _LOGGER = logging.getLogger(__name__)
 BACKOFF_START = 5
 BACKOFF_MAX = 60
 AUTH_RETRY = 300
+WIFI_INTERVAL = 300
 # How long the stream must stay down before Repairs mentions it.
 STREAM_DOWN_AFTER = 600
 
@@ -105,6 +112,17 @@ def media_content_id(hass: HomeAssistant, path: Path) -> str | None:
     return None
 
 
+def notification_actions(entry_id: str, camera_entity_id: str | None) -> list[dict[str, str]]:
+    """Buttons for the companion app notification."""
+    actions = []
+    if camera_entity_id:
+        actions.append({"action": "URI", "title": "View live",
+                        "uri": f"entityId:{camera_entity_id}"})
+    actions.append({"action": f"{ACTION_PREFIX}_RECORD_{entry_id}", "title": "Record 30 s"})
+    actions.append({"action": f"{ACTION_PREFIX}_PAUSE_{entry_id}", "title": "Pause alerts 1 h"})
+    return actions
+
+
 def media_url(hass: HomeAssistant, path: Path) -> str | None:
     """/media/local/... URL the companion app can show, if the file is in a media folder."""
     content_id = media_content_id(hass, path)
@@ -148,6 +166,10 @@ class EC70Device:
         self._stream: KasaStream | None = None
         self.connected_since: datetime | None = None
         self._down_since: float | None = None
+        self._last_notified: dict[str, float] = {}
+        self.reconnects = 0
+        self.wifi_rssi: int | None = None
+        self.modes = None  # ModeManager, set by __init__
         self.folder_error: str | None = None
         # Changes whenever the motion-areas preview should be re-fetched.
         self.areas_preview_updated: datetime = dt_util.utcnow()
@@ -156,9 +178,29 @@ class EC70Device:
 
     def start(self) -> None:
         self.worker.start()
+        if self.wifi_rssi is not None:
+            self._wifi_task = self.entry.async_create_background_task(
+                self.hass, self._poll_wifi(), f"{DOMAIN} wifi {self.host}")
         self._task = self.entry.async_create_background_task(
             self.hass, self._run(), f"{DOMAIN} stream {self.host}"
         )
+
+    async def async_probe_sysinfo(self) -> None:
+        """Read Wi-Fi signal and MAC over the Kasa protocol, if the camera answers."""
+        info = await get_sysinfo(self.host)
+        self.wifi_rssi = rssi_of(info)
+        mac = mac_of(info)
+        if mac and self.entry.data.get(CONF_MAC) != mac:
+            self.hass.config_entries.async_update_entry(
+                self.entry, data={**self.entry.data, CONF_MAC: mac})
+
+    async def _poll_wifi(self) -> None:
+        while True:
+            await asyncio.sleep(WIFI_INTERVAL)
+            rssi = rssi_of(await get_sysinfo(self.host))
+            if rssi is not None and rssi != self.wifi_rssi:
+                self.wifi_rssi = rssi
+                self._changed()
 
     async def async_stop(self) -> None:
         if self._task:
@@ -207,6 +249,8 @@ class EC70Device:
                 await stream.close()
                 self._stream = None
             self.worker.stream_lost()
+            if self.connected_since is not None:
+                self.reconnects += 1
             self.connected_since = None
             self._check_down()
             await asyncio.sleep(wait)
@@ -292,6 +336,8 @@ class EC70Device:
         """Take changed settings into use without restarting the stream."""
         self.options = {**DEFAULTS, **options}
         new = settings_from_options(self.options, str(self.settings.folder))
+        if self.modes is not None:
+            self.modes.start()  # presence entities or night times may have changed
         if new.ignore_areas != self.settings.ignore_areas:
             self.areas_preview_updated = dt_util.utcnow()
         for name in _LIVE_FIELDS:
@@ -305,6 +351,15 @@ class EC70Device:
         service = (o.get(CONF_NOTIFY_SERVICE) or "").strip()
         if not o.get(CONF_NOTIFY_ENABLED) or not service or kind not in (o.get(CONF_NOTIFY_ON) or []):
             return
+        now = time.time()
+        if now < self.notify_paused_until:
+            _LOGGER.debug("Alerts paused; not notifying (%s)", kind)
+            return
+        cooldown = float(o.get(CONF_NOTIFY_COOLDOWN) or 0)
+        if cooldown and now - self._last_notified.get(kind, 0) < cooldown:
+            _LOGGER.debug("Within the %s s notification cooldown (%s)", cooldown, kind)
+            return
+        self._last_notified[kind] = now
         domain, _, name = service.partition(".")
         if not name:
             domain, name = "notify", domain
@@ -316,6 +371,8 @@ class EC70Device:
             extra["image"] = image
         if self.camera_entity_id:
             extra["entity_id"] = self.camera_entity_id
+        if o.get(CONF_NOTIFY_ACTIONS):
+            extra["actions"] = notification_actions(self.entry.entry_id, self.camera_entity_id)
         data["data"] = extra
         self.hass.async_create_task(self._send(domain, name, data))
 
@@ -324,6 +381,10 @@ class EC70Device:
             await self.hass.services.async_call(domain, name, data, blocking=False)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("Could not send notification via %s.%s: %s", domain, name, err)
+
+    @property
+    def notify_paused_until(self) -> float:
+        return float(self.options.get(CONF_NOTIFY_PAUSED_UNTIL) or 0)
 
     def clip_attributes(self) -> dict[str, Any]:
         info = self.last_clip

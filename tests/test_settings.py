@@ -23,6 +23,7 @@ def _sections(folder, **over):
         "motion": {CONF_SENSITIVITY: 2.0, "motion_fps": 3.0, "keyframes_only": False},
         "clips": {"pre_roll": 5, CONF_POST_ROLL: 3, "max_clip": 300, "audio": True},
         "notifications": {"notify_enabled": True, "notify_on": ["clip_saved"]},
+        "modes": {},
     }
     for key, value in over.items():
         for section in values.values():
@@ -37,7 +38,7 @@ async def test_options_sections_apply_live(hass: HomeAssistant, camera, folder):
     device = entry.runtime_data
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert [str(k) for k in result["data_schema"].schema] == [
-        "storage", "motion", "clips", "notifications"]
+        "storage", "motion", "clips", "notifications", "modes"]
     sections = _sections(folder, sensitivity=4.5, max_total_minutes=30)
     sections["notifications"][CONF_NOTIFY_SERVICE] = "notify.phone"
     result = await hass.config_entries.options.async_configure(result["flow_id"], sections)
@@ -125,6 +126,7 @@ async def test_reconfigure(hass: HomeAssistant, camera, folder):
         assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
     assert entry.data[CONF_AUTH_MODE] == "base64"
+    assert entry.unique_id == "127.0.0.1"  # the entry's ID never changes
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 

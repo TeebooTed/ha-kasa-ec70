@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,8 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import section
 from homeassistant.helpers import selector
+from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 
 from .const import (
     CONF_AUDIO,
@@ -20,12 +23,20 @@ from .const import (
     CONF_EMAIL,
     CONF_FOLDER,
     CONF_IGNORE_AREAS,
+    CONF_MAC,
     CONF_KEYFRAMES_ONLY,
     CONF_MAX_AGE_H,
     CONF_MAX_CLIP,
     CONF_MAX_TOTAL_MIN,
     CONF_MOTION_FPS,
+    CONF_MODE,
+    CONF_MODE_PRESENCE,
+    CONF_NIGHT_END,
+    CONF_NIGHT_START,
+    CONF_NOTIFY_ACTIONS,
+    CONF_NOTIFY_COOLDOWN,
     CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_PAUSED_UNTIL,
     CONF_NOTIFY_ON,
     CONF_NOTIFY_SERVICE,
     CONF_POST_ROLL,
@@ -35,11 +46,22 @@ from .const import (
     DOMAIN,
     NOTIFY_CHOICES,
     OPTION_SECTIONS,
+    PROFILE_MODES,
+    mode_key,
 )
 from .media import format_areas, parse_areas
 from .kasa_stream import PORT, KasaAuthError, KasaStreamError, make_ssl_context, probe
 
 _LOGGER = logging.getLogger(__name__)
+
+
+async def _port_open(host: str, port: int, timeout: float = 3) -> bool:
+    try:
+        _reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    writer.close()
+    return True
 
 
 def _check_folder(folder: str) -> None:
@@ -120,6 +142,78 @@ class EC70ConfigFlow(ConfigFlow, domain=DOMAIN):
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
 
+    async def async_step_dhcp(self, discovery_info: DhcpServiceInfo) -> ConfigFlowResult:
+        """A TP-Link device appeared on the network (or changed IP address)."""
+        host = discovery_info.ip
+        mac = format_mac(discovery_info.macaddress)
+        for entry in self._async_current_entries():
+            if entry.data.get(CONF_MAC) == mac:
+                if entry.data.get(CONF_HOST) != host:
+                    # Same camera, new address: follow it. The entry's ID stays the same.
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_HOST: host})
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_abort(reason="already_configured")
+            if entry.data.get(CONF_HOST) == host or entry.unique_id == host:
+                if not entry.data.get(CONF_MAC):
+                    # Learn the MAC so a later address change can be followed.
+                    self.hass.config_entries.async_update_entry(
+                        entry, data={**entry.data, CONF_MAC: mac})
+                return self.async_abort(reason="already_configured")
+        # Many TP-Link devices match; only Kasa cameras serve their stream port.
+        if not await _port_open(host, PORT):
+            return self.async_abort(reason="not_kasa_camera")
+        await self.async_set_unique_id(host)
+        self._abort_if_unique_id_configured()
+        self._discovered = {"host": host, "mac": mac}
+        self.context["title_placeholders"] = {"host": host}
+        return await self.async_step_discovery_confirm()
+
+    async def async_step_discovery_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        host = self._discovered["host"]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            folder = user_input[CONF_FOLDER].strip()
+            if _folder_in_use(self.hass, folder):
+                errors[CONF_FOLDER] = "folder_in_use"
+            else:
+                try:
+                    await self.hass.async_add_executor_job(_check_folder, folder)
+                except (OSError, ValueError):
+                    errors[CONF_FOLDER] = "folder_not_writable"
+            if not errors:
+                try:
+                    mode = await _validate(self.hass, host, user_input[CONF_EMAIL],
+                                           user_input[CONF_PASSWORD], PORT)
+                except KasaAuthError:
+                    errors["base"] = "invalid_auth"
+                except KasaStreamError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    return self.async_create_entry(title=f"Kasa EC70 {host}", data={
+                        CONF_HOST: host,
+                        CONF_EMAIL: user_input[CONF_EMAIL].strip(),
+                        CONF_PASSWORD: user_input[CONF_PASSWORD],
+                        CONF_AUTH_MODE: mode,
+                        CONF_FOLDER: folder,
+                        CONF_MAC: self._discovered["mac"],
+                    })
+        defaults = user_input or {}
+        return self.async_show_form(
+            step_id="discovery_confirm",
+            data_schema=vol.Schema({
+                vol.Required(CONF_EMAIL, default=defaults.get(CONF_EMAIL, "")): str,
+                vol.Required(CONF_PASSWORD): selector.TextSelector(
+                    selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)),
+                vol.Required(CONF_FOLDER, default=defaults.get(
+                    CONF_FOLDER, f"/media/kasa_ec70/{host.replace('.', '_')}")): str,
+            }),
+            description_placeholders={"host": host},
+            errors=errors,
+        )
+
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -130,7 +224,9 @@ class EC70ConfigFlow(ConfigFlow, domain=DOMAIN):
             host = user_input[CONF_HOST].strip()
             port = entry.data.get("port", PORT)
             if host != entry.data[CONF_HOST] and any(
-                e.unique_id == host for e in self.hass.config_entries.async_entries(DOMAIN)
+                e.data.get(CONF_HOST) == host or e.unique_id == host
+                for e in self.hass.config_entries.async_entries(DOMAIN)
+                if e.entry_id != entry.entry_id
             ):
                 return self.async_abort(reason="already_configured")
             try:
@@ -143,7 +239,6 @@ class EC70ConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 return self.async_update_reload_and_abort(
                     entry,
-                    unique_id=host,
                     title=f"Kasa EC70 {host}" if entry.title == f"Kasa EC70 {entry.data[CONF_HOST]}" else entry.title,
                     data_updates={
                         CONF_HOST: host,
@@ -225,10 +320,22 @@ def _field_selectors(notify_services: list[str]) -> dict[str, Any]:
             selector.SelectSelectorConfig(options=notify_services, custom_value=True)),
         CONF_NOTIFY_ON: selector.SelectSelector(selector.SelectSelectorConfig(
             options=NOTIFY_CHOICES, multiple=True, translation_key="notify_on")),
+        CONF_NOTIFY_COOLDOWN: _num(0, 3600, 1, "s"),
+        CONF_NOTIFY_ACTIONS: selector.BooleanSelector(),
+        CONF_MODE_PRESENCE: selector.EntitySelector(selector.EntitySelectorConfig(
+            domain=["person", "device_tracker", "zone", "group", "binary_sensor",
+                    "input_boolean"], multiple=True)),
+        CONF_NIGHT_START: selector.TimeSelector(),
+        CONF_NIGHT_END: selector.TimeSelector(),
+        **{mode_key(m, k): selector.BooleanSelector()
+           for m in PROFILE_MODES for k in ("notify", "record")},
     }
 
 
-INT_OPTIONS = (CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP, CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H)
+INT_OPTIONS = (CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP, CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H,
+               CONF_NOTIFY_COOLDOWN)
+# Kept from the current options: set by entities, not on the form.
+INTERNAL_OPTIONS = (CONF_MODE, CONF_NOTIFY_PAUSED_UNTIL)
 
 
 class EC70OptionsFlow(OptionsFlow):
@@ -269,6 +376,9 @@ class EC70OptionsFlow(OptionsFlow):
                         flat[key] = int(flat[key])
                 flat[CONF_NOTIFY_SERVICE] = (flat.get(CONF_NOTIFY_SERVICE) or "").strip()
                 flat.setdefault(CONF_NOTIFY_ON, [])
+                for key in INTERNAL_OPTIONS:
+                    if key in self.config_entry.options:
+                        flat[key] = self.config_entry.options[key]
                 return self.async_create_entry(data=flat)
             current.update(flat)
 
@@ -285,6 +395,7 @@ class EC70OptionsFlow(OptionsFlow):
                 else:
                     marker = vol.Required(key, default=current[key])
                 fields[marker] = selectors[key]
-            schema[vol.Required(name)] = section(vol.Schema(fields), {"collapsed": False})
+            schema[vol.Required(name)] = section(vol.Schema(fields),
+                                                 {"collapsed": name == "modes"})
         return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors,
                                     description_placeholders=placeholders)

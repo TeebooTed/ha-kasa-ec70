@@ -251,6 +251,7 @@ class MediaWorker(threading.Thread):
         self.width = 0
         self.height = 0
         self._frames = deque(maxlen=60)  # arrival times, for fps
+        self._sizes: deque[tuple[float, int]] = deque(maxlen=120)  # (ts, bytes), for bitrate
         self.parts_seen = 0
 
         self._live: dict[int, tuple[Callable, _Muxer | None]] = {}
@@ -307,6 +308,17 @@ class MediaWorker(threading.Thread):
         if frame is None:
             return None
         return render_areas_preview(frame.to_image(), self.settings.ignore_areas)
+
+    @property
+    def bitrate_kbps(self) -> float:
+        """Video bitrate over the last few seconds."""
+        sizes = list(self._sizes)
+        if len(sizes) < 2:
+            return 0.0
+        span = sizes[-1][0] - sizes[0][0]
+        if span <= 0:
+            return 0.0
+        return round(sum(n for _, n in sizes[1:]) * 8 / span / 1000, 1)
 
     @property
     def fps(self) -> float:
@@ -420,6 +432,7 @@ class MediaWorker(threading.Thread):
                 return
             self._dropping = False
         self._frames.append(part.ts)
+        self._sizes.append((part.ts, len(part.data)))
 
         if key:
             if self._template is None:
@@ -751,6 +764,24 @@ def clip_duration(path: Path) -> float:
 _DAY_DIR_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _CLIP_RE = re.compile(r"^\d{2}-\d{2}-\d{2}(?:_\d+)?\.mp4$")
 _PART_RE = re.compile(r"^\.\d{2}-\d{2}-\d{2}(?:_\d+)?\.mp4\.part$")
+
+
+def list_clips(folder: Path) -> list[dict]:
+    """Saved clips, newest first. Blocking."""
+    if not folder.exists():
+        return []
+    clips = []
+    for path in _own_files(folder, _CLIP_RE):
+        thumb = path.with_suffix(".jpg")
+        clips.append({
+            "path": path,
+            "day": path.parent.name,
+            "time": path.stem[:8].replace("-", ":"),
+            "duration": clip_duration(path),
+            "thumbnail": thumb if thumb.exists() else None,
+        })
+    clips.sort(key=lambda c: (c["day"], c["path"].name), reverse=True)
+    return clips
 
 
 def _own_files(folder: Path, pattern: re.Pattern[str]) -> list[Path]:
