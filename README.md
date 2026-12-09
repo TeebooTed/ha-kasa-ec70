@@ -165,7 +165,6 @@ Other Kasa cameras that use the same local stream (such as the KC100, KC200 and 
 
 ## AI assistance
 
-<!-- TODO: maintainer to reword -->
 Built with AI assistance and tested on real hardware by the maintainer.
 
 ## Tests
