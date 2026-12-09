@@ -195,7 +195,6 @@ Version 0.4.0 features (areas to ignore, Repairs) were tested against a simulate
 
 ## AI assistance
 
-<!-- TODO: maintainer to reword -->
 Built with AI assistance and tested on real hardware by the maintainer.
 
 ## Tests
