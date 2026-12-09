@@ -9,12 +9,33 @@
           "email": "Kasa account email",
           "password": "Kasa account password",
           "folder": "Recording folder"
+        },
+        "data_description": {
+          "host": "The camera's address on your network, for example 192.168.1.40. Give it a fixed address in your router first.",
+          "email": "The email you sign in to the Kasa app with.",
+          "password": "Your Kasa app password. It is only sent to the camera on your network.",
+          "folder": "Where clips are saved. Each camera needs its own folder. Use a folder under /media to see clips in Media > My media."
         }
       },
       "reauth_confirm": {
         "title": "Kasa account sign-in",
         "description": "The camera rejected the saved sign-in. Enter your Kasa account email and password again.",
-        "data": {"email": "Kasa account email", "password": "Kasa account password"}
+        "data": {
+          "email": "Kasa account email",
+          "password": "Kasa account password"
+        }
+      },
+      "reconfigure": {
+        "title": "Change address or sign-in",
+        "description": "Update the camera's IP address or your Kasa account details. Your settings, clips and entities are kept.",
+        "data": {
+          "host": "IP address",
+          "email": "Kasa account email",
+          "password": "Kasa account password"
+        },
+        "data_description": {
+          "host": "The camera's current address on your network."
+        }
       }
     },
     "error": {
@@ -25,31 +46,87 @@
     },
     "abort": {
       "already_configured": "This camera is already set up.",
-      "reauth_successful": "Sign-in updated."
+      "reauth_successful": "Sign-in updated.",
+      "reconfigure_successful": "Camera details updated."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Recording settings",
-        "description": "Clips are recorded when motion is detected. When the folder holds more footage than the limit, the oldest clips are deleted.",
-        "data": {
-          "folder": "Recording folder",
-          "max_total_minutes": "Keep at most this much footage (loop)",
-          "max_age_hours": "Also delete clips older than (0 = off)",
-          "sensitivity": "Motion sensitivity: share of the picture that must change (lower = more sensitive)",
-          "pre_roll": "Include seconds before motion",
-          "post_roll": "Keep recording after motion stops for",
-          "max_clip": "Split clips longer than",
-          "motion_fps": "Motion checks per second",
-          "audio": "Record audio",
-          "keyframes_only": "Low-CPU mode (check motion only on keyframes, every 1-2 s)"
+        "title": "Kasa EC70 settings",
+        "description": "Changes take effect right away. Only changing the recording folder or low-CPU mode restarts the camera connection.",
+        "sections": {
+          "storage": {
+            "name": "Storage",
+            "description": "Recording works as a loop: once the folder holds more footage than the limit, the oldest clips are deleted.",
+            "data": {
+              "folder": "Recording folder",
+              "max_total_minutes": "Keep at most",
+              "max_age_hours": "Also delete clips older than"
+            },
+            "data_description": {
+              "folder": "For a NAS, add it under Settings > System > Storage > Add network storage (usage: Media), then use a folder inside it, such as /media/nas/kasa_ec70. Each camera needs its own folder.",
+              "max_total_minutes": "Total footage kept, in minutes. 60 keeps the latest hour of clips.",
+              "max_age_hours": "Optional, on top of the limit above. 0 turns it off."
+            }
+          },
+          "motion": {
+            "name": "Motion detection",
+            "description": "Motion is detected by comparing frames of the video. The camera's own motion alerts only go to TP-Link's cloud.",
+            "data": {
+              "sensitivity": "Motion threshold",
+              "motion_fps": "Checks per second",
+              "keyframes_only": "Low-CPU mode"
+            },
+            "data_description": {
+              "sensitivity": "How much of the picture must change to count as motion. Lower is more sensitive. Raise it if shadows or trees trigger clips.",
+              "motion_fps": "How often frames are compared. 3 is a good balance.",
+              "keyframes_only": "Compare only keyframes (every 1-2 s). Uses much less CPU; good for a Raspberry Pi. Slow movement may be missed."
+            }
+          },
+          "clips": {
+            "name": "Clips",
+            "data": {
+              "pre_roll": "Include before motion",
+              "post_roll": "Keep recording after motion stops",
+              "max_clip": "Split clips longer than",
+              "audio": "Record audio"
+            },
+            "data_description": {
+              "pre_roll": "Seconds kept from before the motion started. Clips start at the keyframe before this point, so up to 2 s earlier.",
+              "post_roll": "More motion within this time extends the same clip.",
+              "max_clip": "Long activity becomes several clips, so the loop can trim in small steps.",
+              "audio": "Converted to AAC so clips play in browsers and on phones."
+            }
+          },
+          "notifications": {
+            "name": "Phone notifications",
+            "description": "Optional. You can also build your own automations on the Activity event entity.",
+            "data": {
+              "notify_enabled": "Send notifications",
+              "notify_service": "Notify with",
+              "notify_on": "Notify when"
+            },
+            "data_description": {
+              "notify_enabled": "Also available as a switch on the device page.",
+              "notify_service": "Usually your phone's notify.mobile_app_... action. Leave empty to send none.",
+              "notify_on": "Motion starts: fastest alert. Clip saved: arrives after the clip ends, with its thumbnail."
+            }
+          }
         }
       }
     },
     "error": {
-      "folder_not_writable": "Home Assistant cannot write to this folder.",
-      "folder_in_use": "Another camera already records to this folder."
+      "folder_not_writable": "Home Assistant cannot write to that folder. Use an absolute path, such as a folder under /media.",
+      "folder_in_use": "Another camera already records to that folder. Each camera needs its own folder."
+    }
+  },
+  "selector": {
+    "notify_on": {
+      "options": {
+        "motion_started": "Motion starts",
+        "clip_saved": "A clip is saved"
+      }
     }
   }
 }

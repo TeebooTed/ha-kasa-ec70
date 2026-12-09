@@ -65,12 +65,21 @@ Requires Home Assistant 2025.4 or newer.
 | `switch.…_motion_recording` | Turn motion recording off (e.g. while you're home). Live view keeps working |
 | `button.…_record_30_seconds` | Record a clip now |
 | `event.…_activity` | `motion_started` and `clip_saved` events, which also appear in the Logbook |
+| `switch.…_notifications` | Pause or resume the integration's phone notifications |
+| `number.…_motion_threshold` | How much of the picture must change to count as motion |
+| `number.…_footage_limit` | The loop limit, in minutes |
+
+The last three are settings you can also change from a dashboard. They appear under *Configuration* on the device page and take effect immediately, without dropping the camera connection.
 
 Clips are saved as `<folder>/YYYY-MM-DD/HH-MM-SS.mp4`, with a `.jpg` thumbnail beside each one. If the folder is under `/media`, they show in **Media > My media**.
 
 Event bus events for automations: `kasa_ec70_motion` and `kasa_ec70_clip_saved` (with `path`, `media_content_id`, `thumbnail`, `duration`).
 
-### Example: phone notification when a clip is saved
+### Notifications
+
+The simplest way is built in: in the settings, choose your phone under *Phone notifications* and whether to be told when motion starts, when a clip is saved, or both. Clip notifications show the clip's thumbnail.
+
+To build your own instead, use the events. For example:
 
 ```yaml
 alias: Porch clip saved
@@ -88,19 +97,45 @@ actions:
 
 ## Settings
 
-*Settings > Devices & services > Kasa EC70 Recorder > Configure*
+*Settings > Devices & services > Kasa EC70 Recorder > ⚙ (Configure)*. Settings are grouped into sections, each with a short explanation under every field. Changes take effect immediately, without dropping the camera connection. Only changing the recording folder or low-CPU mode reconnects.
+
+**Storage**
 
 | Setting | Default | |
 |---|---|---|
-| Keep at most this much footage | 60 min | The loop limit. After each clip, the oldest clips are deleted until the total is under it |
+| Recording folder | as set up | Each camera needs its own folder. Changing it checks that Home Assistant can write there |
+| Keep at most | 60 min | The loop limit. After each clip, the oldest clips are deleted until the total is under it |
 | Also delete clips older than | 0 (off) | Optional age limit on top of the loop |
-| Motion sensitivity | 2 % | How much of the picture must change. Raise it if you get clips from shadows or trees |
-| Include seconds before motion | 5 s | Pre-roll. Clips start at the keyframe before this point, so they can start 1–2 s earlier |
+
+**Motion detection**
+
+| Setting | Default | |
+|---|---|---|
+| Motion threshold | 2 % | How much of the picture must change. Lower is more sensitive; raise it if shadows or trees trigger clips |
+| Checks per second | 3 | |
+| Low-CPU mode | off | Compares only keyframes (every 1–2 s). Use it on a Raspberry Pi if CPU is high |
+
+**Clips**
+
+| Setting | Default | |
+|---|---|---|
+| Include before motion | 5 s | Pre-roll. Clips start at the keyframe before this point, so they can start 1–2 s earlier |
 | Keep recording after motion stops | 10 s | Motion within this window extends the same clip |
 | Split clips longer than | 5 min | Long activity becomes several clips, so the loop can trim in small steps |
-| Motion checks per second | 3 | |
 | Record audio | on | |
-| Low-CPU mode | off | Checks motion only on keyframes (every 1–2 s). Use it on a Raspberry Pi if CPU is high |
+
+**Phone notifications**
+
+| Setting | Default | |
+|---|---|---|
+| Send notifications | on | Also a switch on the device page |
+| Notify with | none | Your phone's `notify.mobile_app_…` action |
+| Notify when | A clip is saved | *Motion starts* is fastest; *A clip is saved* comes with the thumbnail |
+
+**Other places to change things**
+
+- **Changed the camera's IP address or your Kasa password?** Use *⋮ > Reconfigure* on the integration's entry. Settings, clips and entities are kept.
+- **Something not working?** *⋮ > Download diagnostics* gives a file with the connection state, frame rate, settings and storage totals, with your email and password removed. Attach it to an issue.
 
 ## Things to know
 
@@ -139,7 +174,7 @@ pip install pytest-homeassistant-custom-component av numpy pillow PyTurboJPEG
 pytest
 ```
 
-The tests run a fake EC70 that serves real H.264 and G.711 over HTTPS (both the plain and chunked body formats the Kasa models use). They cover sign-in, motion detection, pre-roll, clip contents, the live feed and that it requires authentication, the recording switch, the record button, re-authentication and the loop and age limits, and that clean-up never deletes files the integration didn't create.
+The tests run a fake EC70 that serves real H.264 and G.711 over HTTPS (both the plain and chunked body formats the Kasa models use). They cover sign-in, motion detection, pre-roll, clip contents, the live feed and that it requires authentication, the recording switch, the record button, re-authentication, the loop and age limits, that clean-up never deletes files the integration didn't create, the sectioned settings and reconfigure screens, settings applied without reconnecting, the dashboard controls, built-in notifications and diagnostics.
 
 ## License
 

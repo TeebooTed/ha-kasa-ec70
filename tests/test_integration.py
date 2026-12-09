@@ -8,7 +8,6 @@ import subprocess
 import time
 from unittest.mock import patch
 
-import pytest
 from homeassistant.const import CONF_HOST, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -19,20 +18,7 @@ from custom_components.kasa_ec70.const import (
 )
 from custom_components.kasa_ec70.media import enforce_limits
 
-from .fake_camera import EMAIL, PASSWORD, FakeCamera
-
-
-@pytest.fixture
-async def camera(socket_enabled):
-    cam = FakeCamera(speed=10)
-    await cam.start()
-    yield cam
-    await cam.stop()
-
-
-@pytest.fixture
-def folder(tmp_path):
-    return tmp_path / "media" / "kasa_ec70"
+from .fake_camera import EMAIL, PASSWORD
 
 
 async def _setup(hass, cam, folder, options=None, auth_mode="base64"):
@@ -103,7 +89,8 @@ async def test_motion_clip_recorded(hass: HomeAssistant, camera, folder):
 
     assert hass.states.get("sensor.kasa_ec70_porch_last_clip").state not in ("unknown", None)
     assert hass.states.get("event.kasa_ec70_porch_activity").attributes["event_type"] == "clip_saved"
-    assert float(hass.states.get("sensor.kasa_ec70_porch_stored_footage").state) > 0.2
+    assert await _wait(lambda: float(
+        hass.states.get("sensor.kasa_ec70_porch_stored_footage").state) > 0.2, 5)
     cam_state = hass.states.get("camera.kasa_ec70_porch")
     assert cam_state is not None and cam_state.state in ("idle", "streaming", "recording")
 

@@ -1,20 +1,23 @@
-"""Switch to pause motion recording (e.g. while you're home)."""
+"""Switches: pause motion recording, pause notifications."""
 
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import EC70ConfigEntry
+from .const import CONF_NOTIFY_ENABLED, CONF_NOTIFY_SERVICE
 from .device import EC70Device
 from .entity import EC70Entity
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EC70ConfigEntry,
                             async_add_entities: AddConfigEntryEntitiesCallback) -> None:
-    async_add_entities([RecordingSwitch(entry.runtime_data)])
+    d = entry.runtime_data
+    async_add_entities([RecordingSwitch(d), NotificationsSwitch(d)])
 
 
 class RecordingSwitch(EC70Entity, SwitchEntity, RestoreEntity):
@@ -39,3 +42,30 @@ class RecordingSwitch(EC70Entity, SwitchEntity, RestoreEntity):
 
     async def async_turn_off(self, **kwargs) -> None:
         self.device.set_recording_enabled(False)
+
+
+class NotificationsSwitch(EC70Entity, SwitchEntity):
+    """Pause or resume the integration's own phone notifications."""
+
+    _attr_name = "Notifications"
+    _attr_icon = "mdi:bell-ring"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, device: EC70Device) -> None:
+        super().__init__(device, "notifications")
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.device.options.get(CONF_NOTIFY_ENABLED))
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        service = self.device.options.get(CONF_NOTIFY_SERVICE) or None
+        return {"notify_service": service,
+                "note": None if service else "Choose a notify service in the integration's settings"}
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.set_option(CONF_NOTIFY_ENABLED, True)
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.set_option(CONF_NOTIFY_ENABLED, False)

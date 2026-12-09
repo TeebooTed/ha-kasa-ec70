@@ -28,6 +28,10 @@ class EC70Camera(EC70Entity, Camera):
         Camera.__init__(self)
         self._last_image: bytes | None = None
 
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.device.camera_entity_id = self.entity_id
+
     @property
     def available(self) -> bool:
         return self.device.status == STATUS_STREAMING

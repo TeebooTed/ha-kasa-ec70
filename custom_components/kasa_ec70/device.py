@@ -27,12 +27,17 @@ from .const import (
     CONF_MAX_CLIP,
     CONF_MAX_TOTAL_MIN,
     CONF_MOTION_FPS,
+    CONF_NOTIFY_ENABLED,
+    CONF_NOTIFY_ON,
+    CONF_NOTIFY_SERVICE,
     CONF_POST_ROLL,
     CONF_PRE_ROLL,
     CONF_SENSITIVITY,
     DEFAULTS,
     DOMAIN,
     LIVE_URL_EXPIRY,
+    NOTIFY_CLIP,
+    NOTIFY_MOTION,
     EVENT_CLIP_SAVED,
     EVENT_MOTION,
     STATUS_AUTH_FAILED,
@@ -50,10 +55,10 @@ BACKOFF_MAX = 60
 AUTH_RETRY = 300
 
 
-def settings_from_entry(entry: ConfigEntry) -> Settings:
-    o = {**DEFAULTS, **entry.options}
+def settings_from_options(options: dict[str, Any], folder: str) -> Settings:
+    o = {**DEFAULTS, **options}
     return Settings(
-        folder=Path(entry.options.get(CONF_FOLDER, entry.data[CONF_FOLDER])),
+        folder=Path(o.get(CONF_FOLDER) or folder),
         sensitivity=float(o[CONF_SENSITIVITY]),
         motion_fps=float(o[CONF_MOTION_FPS]),
         pre_roll=float(o[CONF_PRE_ROLL]),
@@ -64,6 +69,15 @@ def settings_from_entry(entry: ConfigEntry) -> Settings:
         audio=bool(o[CONF_AUDIO]),
         keyframes_only=bool(o[CONF_KEYFRAMES_ONLY]),
     )
+
+
+def settings_from_entry(entry: ConfigEntry) -> Settings:
+    return settings_from_options(dict(entry.options), entry.data[CONF_FOLDER])
+
+
+# Settings fields that can change while the worker runs.
+_LIVE_FIELDS = ("sensitivity", "motion_fps", "pre_roll", "post_roll", "max_clip",
+                "max_total", "max_age", "audio")
 
 
 def media_content_id(hass: HomeAssistant, path: Path) -> str | None:
@@ -77,6 +91,15 @@ def media_content_id(hass: HomeAssistant, path: Path) -> str | None:
     return None
 
 
+def media_url(hass: HomeAssistant, path: Path) -> str | None:
+    """/media/local/... URL the companion app can show, if the file is in a media folder."""
+    content_id = media_content_id(hass, path)
+    prefix = "media-source://media_source/"
+    if content_id and content_id.startswith(prefix):
+        return "/media/" + content_id[len(prefix):]
+    return None
+
+
 class EC70Device:
     """One camera: connection loop, worker, and state for entities."""
 
@@ -87,7 +110,9 @@ class EC70Device:
         self.host: str = entry.data[CONF_HOST]
         self.port = port
         self._ssl = ssl_context
+        self.options: dict[str, Any] = {**DEFAULTS, **entry.options}
         self.settings = settings_from_entry(entry)
+        self.camera_entity_id: str | None = None  # set by the camera entity
         self.worker = MediaWorker(self.settings, Callbacks(
             motion=self._threadsafe(self._on_motion),
             recording=self._threadsafe(self._on_recording),
@@ -192,6 +217,7 @@ class EC70Device:
                                                     "host": self.host, "score": score})
             async_dispatcher_send(self.hass, f"{self.signal()}_event", "motion_started", {
                 "score": score})
+            self._notify(NOTIFY_MOTION, "Motion detected", None)
         self._changed()
 
     @callback
@@ -207,6 +233,8 @@ class EC70Device:
         self.hass.bus.async_fire(EVENT_CLIP_SAVED, {"entry_id": self.entry.entry_id,
                                                     "host": self.host, **data})
         async_dispatcher_send(self.hass, f"{self.signal()}_event", "clip_saved", data)
+        self._notify(NOTIFY_CLIP, f"Motion clip saved ({info.duration:.0f} s)",
+                     media_url(self.hass, info.thumbnail) if info.thumbnail else None)
         self._changed()
 
     @callback
@@ -214,6 +242,44 @@ class EC70Device:
         self.stored_seconds = seconds
         self.stored_clips = count
         self._changed()
+
+    # ---- settings & notifications ---------------------------------------
+
+    @callback
+    def apply_options(self, options: dict[str, Any]) -> None:
+        """Take changed settings into use without restarting the stream."""
+        self.options = {**DEFAULTS, **options}
+        new = settings_from_options(self.options, str(self.settings.folder))
+        for name in _LIVE_FIELDS:
+            setattr(self.settings, name, getattr(new, name))
+        self.worker.request_cleanup()
+        self._changed()
+
+    @callback
+    def _notify(self, kind: str, message: str, image: str | None) -> None:
+        o = self.options
+        service = (o.get(CONF_NOTIFY_SERVICE) or "").strip()
+        if not o.get(CONF_NOTIFY_ENABLED) or not service or kind not in (o.get(CONF_NOTIFY_ON) or []):
+            return
+        domain, _, name = service.partition(".")
+        if not name:
+            domain, name = "notify", domain
+        if image is None and self.camera_entity_id:
+            image = f"/api/camera_proxy/{self.camera_entity_id}"
+        data: dict[str, Any] = {"title": self.entry.title, "message": message}
+        extra: dict[str, Any] = {"tag": f"{DOMAIN}_{self.entry.entry_id}_{kind}"}
+        if image:
+            extra["image"] = image
+        if self.camera_entity_id:
+            extra["entity_id"] = self.camera_entity_id
+        data["data"] = extra
+        self.hass.async_create_task(self._send(domain, name, data))
+
+    async def _send(self, domain: str, name: str, data: dict[str, Any]) -> None:
+        try:
+            await self.hass.services.async_call(domain, name, data, blocking=False)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Could not send notification via %s.%s: %s", domain, name, err)
 
     def clip_attributes(self) -> dict[str, Any]:
         info = self.last_clip
