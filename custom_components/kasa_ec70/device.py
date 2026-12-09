@@ -20,6 +20,9 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AUDIO,
+    CONF_EVENTLOG_ENABLED,
+    CONF_EVENTLOG_FOLDER,
+    CONF_EVENTLOG_KEEP_DAYS,
     CONF_AUTH_MODE,
     CONF_EMAIL,
     CONF_FOLDER,
@@ -52,6 +55,7 @@ from .const import (
     STATUS_RECONNECTING,
     STATUS_STREAMING,
 )
+from .eventlog import EventLog
 from .kasa_stream import PORT, KasaAuthError, KasaStream, KasaStreamError
 from .kasa_info import get_sysinfo, mac_of, rssi_of
 from .issues import ISSUE_FOLDER, ISSUE_STREAM_DOWN, set_issue
@@ -173,6 +177,13 @@ class EC70Device:
         self.folder_error: str | None = None
         # Changes whenever the motion-areas preview should be re-fetched.
         self.areas_preview_updated: datetime = dt_util.utcnow()
+        self.event_log = EventLog(hass, "kasa_ec70", "EC70")
+        self._configure_event_log()
+
+    def _configure_event_log(self) -> None:
+        o = {**DEFAULTS, **self.options}
+        self.event_log.configure(o[CONF_EVENTLOG_ENABLED], o[CONF_EVENTLOG_FOLDER],
+                                 o[CONF_EVENTLOG_KEEP_DAYS])
 
     # ---- lifecycle -----------------------------------------------------
 
@@ -296,6 +307,10 @@ class EC70Device:
                                                     "host": self.host, "score": score})
             async_dispatcher_send(self.hass, f"{self.signal()}_event", "motion_started", {
                 "score": score})
+            if self.event_log.enabled:
+                self.hass.async_create_task(self.event_log.log(
+                    "motion_started", camera=self.entry.title,
+                    motion_score_pct=round(score, 2)))
             self._notify(NOTIFY_MOTION, "Motion detected", None)
         self._changed()
 
@@ -312,6 +327,11 @@ class EC70Device:
         self.hass.bus.async_fire(EVENT_CLIP_SAVED, {"entry_id": self.entry.entry_id,
                                                     "host": self.host, **data})
         async_dispatcher_send(self.hass, f"{self.signal()}_event", "clip_saved", data)
+        if self.event_log.enabled:
+            self.hass.async_create_task(self.event_log.log(
+                "clip_saved", start=info.start, camera=self.entry.title,
+                motion_score_pct=info.motion_score, clip_file=info.path.name,
+                clip_duration_s=round(info.duration, 1)))
         self._notify(NOTIFY_CLIP, f"Motion clip saved ({info.duration:.0f} s)",
                      media_url(self.hass, info.thumbnail) if info.thumbnail else None)
         self._changed()
@@ -335,6 +355,7 @@ class EC70Device:
     def apply_options(self, options: dict[str, Any]) -> None:
         """Take changed settings into use without restarting the stream."""
         self.options = {**DEFAULTS, **options}
+        self._configure_event_log()
         new = settings_from_options(self.options, str(self.settings.folder))
         if self.modes is not None:
             self.modes.start()  # presence entities or night times may have changed

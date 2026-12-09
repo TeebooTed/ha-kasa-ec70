@@ -54,7 +54,8 @@
       "cannot_connect": "Could not open the camera's stream on port 19443. Check the IP address and that the camera is online.",
       "invalid_auth": "The camera rejected the email or password. Use the account you sign in to the Kasa app with.",
       "folder_not_writable": "Home Assistant cannot write to this folder. Use an absolute path, such as a folder under /media.",
-      "folder_in_use": "Another camera already records to this folder. Each camera needs its own folder, because old clips are deleted per folder."
+      "folder_in_use": "Another camera already records to this folder. Each camera needs its own folder, because old clips are deleted per folder.",
+      "log_folder_not_writable": "Home Assistant cannot write to the event-log folder. Use an absolute path, such as a folder under /media."
     },
     "abort": {
       "already_configured": "This camera is already set up.",
@@ -151,6 +152,20 @@
               "mode_presence": "Optional. People, device trackers, zones or occupancy sensors. Away when none of them is home; otherwise Home, or Night between the times below. Leave empty to switch modes yourself.",
               "night_start": "Only used when following people.",
               "night_end": "Only used when following people."
+            }
+          },
+          "logging": {
+            "name": "Event log",
+            "description": "Writes a row to a CSV file for every motion start and saved clip, so you can review or chart what the camera reported over time. One file per day.",
+            "data": {
+              "eventlog_enabled": "Write an event log",
+              "eventlog_folder": "Log folder",
+              "eventlog_keep_days": "Keep logs for"
+            },
+            "data_description": {
+              "eventlog_enabled": "Off by default. Logs only what this integration sees — motion score, clip file and duration. It does not include anything you score by hand.",
+              "eventlog_folder": "An absolute path, such as /media/kasa_ec70_logs. Files are named kasa_ec70_events_YYYY-MM-DD.csv. Use a folder separate from your clips.",
+              "eventlog_keep_days": "Number of daily files to keep. Older files are deleted automatically."
             }
           }
         }
