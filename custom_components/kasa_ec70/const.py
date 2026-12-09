@@ -21,6 +21,7 @@ CONF_MAX_TOTAL_MIN = "max_total_minutes"
 CONF_MAX_AGE_H = "max_age_hours"
 CONF_AUDIO = "audio"
 CONF_KEYFRAMES_ONLY = "keyframes_only"
+CONF_IGNORE_AREAS = "ignore_areas"
 CONF_NOTIFY_ENABLED = "notify_enabled"
 CONF_NOTIFY_SERVICE = "notify_service"
 CONF_NOTIFY_ON = "notify_on"
@@ -39,6 +40,7 @@ DEFAULTS = {
     CONF_MAX_AGE_H: 0,
     CONF_AUDIO: True,
     CONF_KEYFRAMES_ONLY: False,
+    CONF_IGNORE_AREAS: "",
     CONF_NOTIFY_ENABLED: True,
     CONF_NOTIFY_SERVICE: "",
     CONF_NOTIFY_ON: [NOTIFY_CLIP],
@@ -47,7 +49,7 @@ DEFAULTS = {
 # Settings screen layout: section -> option keys, in display order.
 OPTION_SECTIONS = {
     "storage": [CONF_FOLDER, CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H],
-    "motion": [CONF_SENSITIVITY, CONF_MOTION_FPS, CONF_KEYFRAMES_ONLY],
+    "motion": [CONF_SENSITIVITY, CONF_IGNORE_AREAS, CONF_MOTION_FPS, CONF_KEYFRAMES_ONLY],
     "clips": [CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP, CONF_AUDIO],
     "notifications": [CONF_NOTIFY_ENABLED, CONF_NOTIFY_SERVICE, CONF_NOTIFY_ON],
 }
@@ -55,7 +57,7 @@ OPTION_SECTIONS = {
 # Options applied on the fly. Changing any other option reloads the integration.
 LIVE_OPTIONS = {
     CONF_SENSITIVITY, CONF_MOTION_FPS, CONF_PRE_ROLL, CONF_POST_ROLL, CONF_MAX_CLIP,
-    CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H, CONF_AUDIO,
+    CONF_MAX_TOTAL_MIN, CONF_MAX_AGE_H, CONF_AUDIO, CONF_IGNORE_AREAS,
     CONF_NOTIFY_ENABLED, CONF_NOTIFY_SERVICE, CONF_NOTIFY_ON,
 }
 
@@ -72,4 +74,4 @@ STATUS_RECONNECTING = "reconnecting"
 STATUS_AUTH_FAILED = "auth_failed"
 STATUSES = [STATUS_CONNECTING, STATUS_STREAMING, STATUS_RECONNECTING, STATUS_AUTH_FAILED]
 
-PLATFORMS = ["camera", "binary_sensor", "sensor", "switch", "button", "event", "number"]
+PLATFORMS = ["camera", "binary_sensor", "sensor", "switch", "button", "event", "number", "image"]

@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 import secrets
 import ssl
+import time
 from typing import Any
 
 from homeassistant.components.http.auth import async_sign_path
@@ -22,6 +23,7 @@ from .const import (
     CONF_AUTH_MODE,
     CONF_EMAIL,
     CONF_FOLDER,
+    CONF_IGNORE_AREAS,
     CONF_KEYFRAMES_ONLY,
     CONF_MAX_AGE_H,
     CONF_MAX_CLIP,
@@ -46,13 +48,16 @@ from .const import (
     STATUS_STREAMING,
 )
 from .kasa_stream import PORT, KasaAuthError, KasaStream, KasaStreamError
-from .media import Callbacks, ClipInfo, MediaWorker, Settings
+from .issues import ISSUE_FOLDER, ISSUE_STREAM_DOWN, set_issue
+from .media import Callbacks, ClipInfo, MediaWorker, Settings, parse_areas
 
 _LOGGER = logging.getLogger(__name__)
 
 BACKOFF_START = 5
 BACKOFF_MAX = 60
 AUTH_RETRY = 300
+# How long the stream must stay down before Repairs mentions it.
+STREAM_DOWN_AFTER = 600
 
 
 def settings_from_options(options: dict[str, Any], folder: str) -> Settings:
@@ -68,7 +73,16 @@ def settings_from_options(options: dict[str, Any], folder: str) -> Settings:
         max_age=float(o[CONF_MAX_AGE_H]) * 3600,
         audio=bool(o[CONF_AUDIO]),
         keyframes_only=bool(o[CONF_KEYFRAMES_ONLY]),
+        ignore_areas=_areas_or_none(o.get(CONF_IGNORE_AREAS, "")),
     )
+
+
+def _areas_or_none(text: str):
+    try:
+        return parse_areas(text)
+    except ValueError as err:
+        _LOGGER.warning("Ignoring invalid motion areas %r: %s", text, err)
+        return ()
 
 
 def settings_from_entry(entry: ConfigEntry) -> Settings:
@@ -77,7 +91,7 @@ def settings_from_entry(entry: ConfigEntry) -> Settings:
 
 # Settings fields that can change while the worker runs.
 _LIVE_FIELDS = ("sensitivity", "motion_fps", "pre_roll", "post_roll", "max_clip",
-                "max_total", "max_age", "audio")
+                "max_total", "max_age", "audio", "ignore_areas")
 
 
 def media_content_id(hass: HomeAssistant, path: Path) -> str | None:
@@ -118,6 +132,7 @@ class EC70Device:
             recording=self._threadsafe(self._on_recording),
             clip_saved=self._threadsafe(self._on_clip),
             storage=self._threadsafe(self._on_storage),
+            folder_error=self._threadsafe(self._on_folder_error),
         ))
         self.token = secrets.token_urlsafe(24)
         self.status = STATUS_CONNECTING
@@ -132,6 +147,10 @@ class EC70Device:
         self._task: asyncio.Task | None = None
         self._stream: KasaStream | None = None
         self.connected_since: datetime | None = None
+        self._down_since: float | None = None
+        self.folder_error: str | None = None
+        # Changes whenever the motion-areas preview should be re-fetched.
+        self.areas_preview_updated: datetime = dt_util.utcnow()
 
     # ---- lifecycle -----------------------------------------------------
 
@@ -165,6 +184,9 @@ class EC70Device:
                 await stream.open()
                 self._set_status(STATUS_STREAMING)
                 self.connected_since = dt_util.utcnow()
+                self._down_since = None
+                set_issue(self.hass, self.entry, ISSUE_STREAM_DOWN, False)
+                self.areas_preview_updated = dt_util.utcnow()
                 backoff = BACKOFF_START
                 while True:
                     self.worker.submit(await stream.read_part())
@@ -186,7 +208,20 @@ class EC70Device:
                 self._stream = None
             self.worker.stream_lost()
             self.connected_since = None
+            self._check_down()
             await asyncio.sleep(wait)
+
+    def _check_down(self) -> None:
+        now = time.monotonic()
+        if self._down_since is None:
+            self._down_since = now
+        down = now - self._down_since
+        if down >= STREAM_DOWN_AFTER:
+            set_issue(self.hass, self.entry, ISSUE_STREAM_DOWN, True, {
+                "host": self.host,
+                "minutes": str(int(down // 60)),
+                "error": self.last_error or "unknown",
+            })
 
     # ---- worker callbacks (arrive from its thread) ---------------------
 
@@ -238,6 +273,13 @@ class EC70Device:
         self._changed()
 
     @callback
+    def _on_folder_error(self, message: str | None) -> None:
+        self.folder_error = message
+        set_issue(self.hass, self.entry, ISSUE_FOLDER, message is not None, {
+            "folder": str(self.settings.folder), "error": message or ""})
+        self._changed()
+
+    @callback
     def _on_storage(self, seconds: float, count: int) -> None:
         self.stored_seconds = seconds
         self.stored_clips = count
@@ -250,6 +292,8 @@ class EC70Device:
         """Take changed settings into use without restarting the stream."""
         self.options = {**DEFAULTS, **options}
         new = settings_from_options(self.options, str(self.settings.folder))
+        if new.ignore_areas != self.settings.ignore_areas:
+            self.areas_preview_updated = dt_util.utcnow()
         for name in _LIVE_FIELDS:
             setattr(self.settings, name, getattr(new, name))
         self.worker.request_cleanup()

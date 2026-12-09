@@ -76,12 +76,14 @@
             "data": {
               "sensitivity": "Motion threshold",
               "motion_fps": "Checks per second",
-              "keyframes_only": "Low-CPU mode"
+              "keyframes_only": "Low-CPU mode",
+              "ignore_areas": "Areas to ignore"
             },
             "data_description": {
               "sensitivity": "How much of the picture must change to count as motion. Lower is more sensitive. Raise it if shadows or trees trigger clips.",
               "motion_fps": "How often frames are compared. 3 is a good balance.",
-              "keyframes_only": "Compare only keyframes (every 1-2 s). Uses much less CPU; good for a Raspberry Pi. Slow movement may be missed."
+              "keyframes_only": "Compare only keyframes (every 1-2 s). Uses much less CPU; good for a Raspberry Pi. Slow movement may be missed.",
+              "ignore_areas": "Rectangles where motion is ignored, such as a street or a tree. Each one is left,top,right,bottom in percent of the picture, separated by semicolons: 0,0,100,30 ignores the top 30 %. The Motion areas image on the device page shows the current areas on a 10 % grid. Leave empty to watch the whole picture."
             }
           },
           "clips": {
@@ -118,7 +120,8 @@
     },
     "error": {
       "folder_not_writable": "Home Assistant cannot write to that folder. Use an absolute path, such as a folder under /media.",
-      "folder_in_use": "Another camera already records to that folder. Each camera needs its own folder."
+      "folder_in_use": "Another camera already records to that folder. Each camera needs its own folder.",
+      "invalid_areas": "Areas to ignore: {area_error}"
     }
   },
   "selector": {
@@ -127,6 +130,16 @@
         "motion_started": "Motion starts",
         "clip_saved": "A clip is saved"
       }
+    }
+  },
+  "issues": {
+    "folder_not_writable": {
+      "title": "{name}: can't save clips",
+      "description": "Home Assistant can't write to the recording folder `{folder}` ({error}). Motion is still detected, but no clips are being saved.\n\nIf the folder is on a NAS, check under Settings > System > Storage that the network storage is connected and has free space. To use a different folder, change it in the integration's settings. This message clears by itself once a clip is saved again."
+    },
+    "stream_down": {
+      "title": "{name}: camera stream down",
+      "description": "The camera at {host} hasn't sent video for {minutes} minutes, so nothing is being recorded. Last error: {error}.\n\nCheck that the camera is powered and online in the Kasa app. If its IP address changed, give it a fixed address in your router and use Reconfigure on the integration's entry. This message clears by itself once the stream is back."
     }
   }
 }

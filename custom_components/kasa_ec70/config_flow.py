@@ -19,6 +19,7 @@ from .const import (
     CONF_AUTH_MODE,
     CONF_EMAIL,
     CONF_FOLDER,
+    CONF_IGNORE_AREAS,
     CONF_KEYFRAMES_ONLY,
     CONF_MAX_AGE_H,
     CONF_MAX_CLIP,
@@ -35,6 +36,7 @@ from .const import (
     NOTIFY_CHOICES,
     OPTION_SECTIONS,
 )
+from .media import format_areas, parse_areas
 from .kasa_stream import PORT, KasaAuthError, KasaStreamError, make_ssl_context, probe
 
 _LOGGER = logging.getLogger(__name__)
@@ -212,6 +214,7 @@ def _field_selectors(notify_services: list[str]) -> dict[str, Any]:
         CONF_MAX_AGE_H: _num(0, 8760, 1, "h"),
         CONF_SENSITIVITY: _num(0.2, 30, 0.1, "%", selector.NumberSelectorMode.SLIDER),
         CONF_MOTION_FPS: _num(0.5, 10, 0.5, "checks/s"),
+        CONF_IGNORE_AREAS: selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
         CONF_KEYFRAMES_ONLY: selector.BooleanSelector(),
         CONF_PRE_ROLL: _num(0, 30, 1, "s"),
         CONF_POST_ROLL: _num(2, 300, 1, "s"),
@@ -233,6 +236,7 @@ class EC70OptionsFlow(OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {"area_error": ""}
         current = {
             **DEFAULTS,
             CONF_FOLDER: self.config_entry.data[CONF_FOLDER],
@@ -252,6 +256,12 @@ class EC70OptionsFlow(OptionsFlow):
                         await self.hass.async_add_executor_job(_check_folder, folder)
                     except (OSError, ValueError):
                         errors["base"] = "folder_not_writable"
+            areas_text = str(flat.get(CONF_IGNORE_AREAS) or "").strip()
+            try:
+                flat[CONF_IGNORE_AREAS] = format_areas(parse_areas(areas_text))
+            except ValueError as err:
+                errors["base"] = "invalid_areas"
+                placeholders["area_error"] = str(err)
             if not errors:
                 flat[CONF_FOLDER] = folder
                 for key in INT_OPTIONS:
@@ -276,4 +286,5 @@ class EC70OptionsFlow(OptionsFlow):
                     marker = vol.Required(key, default=current[key])
                 fields[marker] = selectors[key]
             schema[vol.Required(name)] = section(vol.Schema(fields), {"collapsed": False})
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors)
+        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema), errors=errors,
+                                    description_placeholders=placeholders)

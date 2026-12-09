@@ -34,8 +34,9 @@ async def async_get_config_entry_diagnostics(
             "folder": str(s.folder), "sensitivity": s.sensitivity, "motion_fps": s.motion_fps,
             "pre_roll": s.pre_roll, "post_roll": s.post_roll, "max_clip": s.max_clip,
             "max_total_s": s.max_total, "max_age_s": s.max_age, "audio": s.audio,
-            "keyframes_only": s.keyframes_only,
+            "keyframes_only": s.keyframes_only, "ignore_areas": s.ignore_areas,
         },
+        "folder_error": d.folder_error,
         "storage": {"seconds": d.stored_seconds, "clips": d.stored_clips},
         "last_clip": d.clip_attributes(),
     }
