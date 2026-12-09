@@ -226,7 +226,6 @@ Features added in 0.4.0 and 0.5.0 were tested against a simulated camera only. O
 
 ## AI assistance
 
-<!-- TODO: maintainer to reword -->
 Built with AI assistance and tested on real hardware by the maintainer.
 
 ## Tests
