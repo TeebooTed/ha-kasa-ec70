@@ -10,7 +10,7 @@
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/TeebooTed/ha-kasa-ec70"></a>
   <a href="https://github.com/TeebooTed/ha-kasa-ec70/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/TeebooTed/ha-kasa-ec70"></a>
   <a href="custom_components/kasa_ec70"><img alt="Language: Python" src="https://img.shields.io/github/languages/top/TeebooTed/ha-kasa-ec70?logo=python&amp;logoColor=white"></a>
-  <a href="https://hacs.xyz/docs/faq/custom_repositories/"><img alt="HACS: Custom repository" src="https://img.shields.io/badge/HACS-Custom%20repository-41BDF5?logo=homeassistantcommunitystore&amp;logoColor=white"></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=TeebooTed&amp;repository=ha-kasa-ec70&amp;category=integration"><img alt="HACS: Default" src="https://img.shields.io/badge/HACS-Default-41BDF5?logo=homeassistantcommunitystore&amp;logoColor=white"></a>
   <a href="https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/validate.yml"><img alt="Validate" src="https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/validate.yml/badge.svg"></a>
   <a href="https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/tests.yml"><img alt="Tests" src="https://github.com/TeebooTed/ha-kasa-ec70/actions/workflows/tests.yml/badge.svg"></a>
 </p>
@@ -75,9 +75,23 @@ Event bus events for automations: `kasa_ec70_motion` and `kasa_ec70_clip_saved` 
 
 *Settings > System > Storage > Add network storage*. Give it a name (e.g. `nas`), choose **Media** as the usage, and enter the share's server, path and credentials. It appears in Home Assistant as `/media/nas`.
 
+<!-- ha-marketplace:exclude-start -->
+
 ### 2. Install
 
-**Option A: HACS custom repository**
+**Kasa EC70 Recorder by nDessk** is in the default HACS catalog, which the Home Assistant Marketplace and HACS both use. Search for **Kasa EC70 Recorder**, download it, and restart Home Assistant. Then add the camera under *Settings > Devices & services* (step 3).
+
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=TeebooTed&repository=ha-kasa-ec70&category=integration)
+
+**Home Assistant Marketplace** (Home Assistant 2026.11 and newer, which has HACS built in): go to *Settings > Marketplace*, search for **Kasa EC70 Recorder**, open it and select *Install*. Restart Home Assistant. See the [2026.11 release notes](https://www.home-assistant.io/blog/2026/11/04/release-202611/).
+
+**HACS** (Home Assistant 2026.10 and older):
+
+1. In Home Assistant, open **HACS**.
+2. Search for **Kasa EC70 Recorder**, open it and download it.
+3. Restart Home Assistant.
+
+**Custom repository.** For a pre-release, or if you don't see it in search yet:
 
 1. In Home Assistant, open **HACS**.
 2. Open the menu (⋮) in the top right and choose **Custom repositories**.
@@ -85,13 +99,15 @@ Event bus events for automations: `kasa_ec70_motion` and `kasa_ec70_clip_saved` 
 4. Find **Kasa EC70 Recorder** in HACS, select it and download it.
 5. Restart Home Assistant.
 
-**Option B: Home Assistant Marketplace (Home Assistant 2026.11 and newer, which has HACS built in):** go to *Settings > Marketplace*, select **Add from link**, and enter `https://github.com/TeebooTed/ha-kasa-ec70`. Then open **Kasa EC70 Recorder** and select *Install*. Adding a custom repository this way requires connecting a GitHub account. See the [2026.11 release notes](https://www.home-assistant.io/blog/2026/11/04/release-202611/).
+On Home Assistant 2026.11 and newer: go to *Settings > Marketplace*, select **Add from link**, and enter `https://github.com/TeebooTed/ha-kasa-ec70`. Then open **Kasa EC70 Recorder** and select *Install*. Adding a repository this way requires connecting a GitHub account.
 
-**Option C: Manual**
+**Manual**
 
 1. Download this repository (or the [latest release](https://github.com/TeebooTed/ha-kasa-ec70/releases/latest)).
 2. Copy the `custom_components/kasa_ec70` folder into the `custom_components` folder of your Home Assistant configuration directory.
 3. Restart Home Assistant.
+
+<!-- ha-marketplace:exclude-end -->
 
 ### 3. Add the camera
 
